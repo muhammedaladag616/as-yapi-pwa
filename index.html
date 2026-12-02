@@ -7809,10 +7809,11 @@ function editPersonelModal(prsId) {
                     window.removeEventListener('afterprint', restoreModal);
                 };
                 window.addEventListener('afterprint', restoreModal);
-                setTimeout(() => {
+                // iOS PWA requires window.print() synchronously inside the user click gesture
+                try {
                     window.print();
-                    setTimeout(restoreModal, 800);
-                }, 150);
+                } catch (e) {}
+                setTimeout(restoreModal, 1200);
                 return;
             }
             const fullHtml = buildStandalonePrintableHtml();
