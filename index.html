@@ -1609,9 +1609,16 @@
                         <input type="password" id="loginSettingsMasterPass" class="win-input" autocomplete="new-password" placeholder="Yetki şifresini giriniz...">
                     </div>
                     <div id="loginSettingsErr" style="color:#b91c1c; font-weight:700; font-size:11px; margin-bottom:6px; display:none;"></div>
-                    <div style="display:flex; gap:8px;">
+                    <div style="display:flex; gap:8px; margin-bottom:10px;">
                         <button type="button" class="win-btn win-btn-danger" style="flex:1; justify-content:center;" onclick="deleteCompanyFromSettingsLogin()">🗑️ Seçili Şirketi Sil</button>
                         <button type="button" class="win-btn" onclick="toggleLoginMode('main')">Geri</button>
+                    </div>
+                    <div style="border-top:1px dashed #cbd5e1; padding-top:8px;">
+                        <div style="font-weight:700; color:#1e3a8a; font-size:11px; margin-bottom:5px;">☁️ Ortak Bulut Bağlantısı (Tüm Şirketleri & Şifreleri Eşitle)</div>
+                        <div style="display:flex; gap:6px;">
+                            <input type="text" id="loginSettingsGlobalUrl" class="win-input" placeholder="Firebase URL yapıştırın...">
+                            <button type="button" class="win-btn win-btn-primary win-btn-sm" style="white-space:nowrap;" onclick="syncGlobalUrlFromLogin()">☁️ Eşitle</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2474,7 +2481,7 @@
             storageSet(GLOBAL_CLOUD_CFG_KEY, JSON.stringify({ dbUrl: dbUrl.trim(), secret: (secret || '').trim() }));
         }
 
-        async function pushGlobalMetaToCloud(deletedId = null) {
+        async function pushGlobalMetaToCloud(deletedId = null, forceMasterPass = false) {
             const url = getGlobalCloudEndpoint();
             if (!url) return false;
             try {
@@ -2501,9 +2508,15 @@
                     return { id: c.id, ad: c.ad, storageKey: c.storageKey, syncKey };
                 });
 
+                let finalMasterPass = getMasterCompanyPass();
+                if (!forceMasterPass && finalMasterPass === '1234' && existing && existing.masterPass && existing.masterPass !== '1234') {
+                    finalMasterPass = existing.masterPass;
+                    setMasterCompanyPass(finalMasterPass);
+                }
+
                 const ts = Date.now();
                 const payload = {
-                    masterPass: getMasterCompanyPass(),
+                    masterPass: finalMasterPass,
                     companies: companiesMeta,
                     deletedIds,
                     _updatedAt: ts
@@ -2701,6 +2714,8 @@ db = {
     _updatedAt: Number(remoteData._updatedAt) || Date.now()
 };
                     storageSet(STORAGE_KEY, JSON.stringify(db));
+                    applyTheme((db.uiPrefs && db.uiPrefs.theme) || 'xp-classic', true);
+                    applyWorkspaceBg();
                     refreshBrandUI();
                     updateApprovalBadge();
                     const activeEl = document.activeElement;
@@ -2819,9 +2834,25 @@ db = {
                 if (sel) sel.innerHTML = reg.list.map(c => `<option value="${escHtml(c.id)}" ${c.id === reg.activeId ? 'selected' : ''}>${escHtml(c.ad)}</option>`).join('');
                 const err = document.getElementById('loginSettingsErr');
                 if (err) err.style.display = 'none';
+                const gUrlInp = document.getElementById('loginSettingsGlobalUrl');
+                if (gUrlInp) {
+                    try {
+                        const gCfg = JSON.parse(storageGet(GLOBAL_CLOUD_CFG_KEY) || '{}');
+                        gUrlInp.value = gCfg.dbUrl || getCloudConfig().dbUrl || '';
+                    } catch (e) {}
+                }
                 const pw = document.getElementById('loginSettingsMasterPass');
                 if (pw) { pw.value = ''; setTimeout(() => pw.focus(), 40); }
             }
+        }
+
+        async function syncGlobalUrlFromLogin() {
+            const urlVal = document.getElementById('loginSettingsGlobalUrl')?.value.trim() || '';
+            if (!urlVal) return showToast('Lütfen Firebase URL adresini giriniz!', true);
+            saveGlobalCloudBase(urlVal, '');
+            await syncLoginWithCloud();
+            toggleLoginMode('main');
+            showToast('☁️ Bulut şirket listesi ve şifreler eşitlendi!');
         }
 
         async function connectCompanyFromCloud() {
@@ -3100,10 +3131,11 @@ db = {
                 'Sistemden Çıkış / Kapatma Onayı',
                 'Tüm verileriniz kaydedilip sistem oturumu güvenli şekilde kapatılsın mı?',
                 function() {
+                    const shouldBackup = Boolean(db && db.autoBackupOnExit && currentUser);
                     if (db) {
                         saveDB();
-                        if (db.autoBackupOnExit && currentUser) {
-                            downloadBackupJSON();
+                        if (shouldBackup) {
+                            downloadAllCompaniesBackupJSON();
                         }
                     }
                     addAuditLog('Sistemden Çıkış', 'Kullanıcı sistemden güvenli çıkış yaptı.');
@@ -3113,9 +3145,7 @@ db = {
                     currentSubTab = '';
                     document.querySelectorAll('#iconToolbar .tool-btn').forEach(b => b.classList.remove('active'));
                     document.getElementById('activeUserLabel').textContent = 'Oturum Kapatıldı';
-                    if (db && db.autoBackupOnExit) {
-                        setTimeout(() => { try { window.close(); } catch (e) {} }, 1200);
-                    } else {
+                    if (!shouldBackup) {
                         try { window.close(); } catch (e) {}
                     }
                     document.getElementById('workspace').innerHTML = `
@@ -7809,7 +7839,7 @@ function editPersonelModal(prsId) {
             setMasterCompanyPass(newP);
             addAuditLog('Şirket Oluşturma Yetki Şifresi Değiştirildi', 'Yönetici tarafından güncellendi.');
             saveDB();
-            pushGlobalMetaToCloud();
+            pushGlobalMetaToCloud(null, true);
             document.getElementById('setMasterOldPass').value = '';
             document.getElementById('setMasterNewPass').value = '';
             showToast('✅ Şirket oluşturma yetki şifresi güncellendi.');
@@ -8079,6 +8109,14 @@ function editPersonelModal(prsId) {
                 companies
             };
             const dataStr = JSON.stringify(payload, null, 2);
+            const fileName = `AS_YAPI_TUM_SIRKETLER_YEDEK_${todayStr()}.json`;
+            if (window.electronAPI && typeof window.electronAPI.saveBackupToDocuments === 'function') {
+                try {
+                    window.electronAPI.saveBackupToDocuments(fileName, dataStr);
+                    showToast('💾 Tüm şirketlerin yedeği Belgeler klasörüne otomatik kaydedildi.');
+                    return;
+                } catch (e) {}
+            }
             const blob = new Blob([dataStr], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -9243,9 +9281,12 @@ function editPersonelModal(prsId) {
             updateLiveClock();
             setInterval(updateLiveClock, 1000);
             initLoginModal();
-            if (getCloudConfig().enabled && getCloudConfig().dbUrl) {
+            if (getGlobalCloudEndpoint() || (getCloudConfig().enabled && getCloudConfig().dbUrl)) {
                 pullFromCloud(true, false);
                 setInterval(() => {
+                    if (!isCloudPushing && !hasPendingCloudPush) {
+                        pullGlobalMetaFromCloud();
+                    }
                     if (getCloudConfig().enabled && getCloudConfig().dbUrl) pullFromCloud(true, false);
                 }, 15000);
             }
