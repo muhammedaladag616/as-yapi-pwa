@@ -1240,7 +1240,7 @@
 
             if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
                 const swCode = `
-                    const CACHE_NAME = 'as-yapi-pwa-v2026';
+                    const CACHE_NAME = 'as-yapi-pwa-v2026-r3';
                     self.addEventListener('install', (event) => {
                         self.skipWaiting();
                         event.waitUntil(
@@ -1537,9 +1537,12 @@
     <!-- ZORUNLU ŞİFRELİ KULLANICI GİRİŞ MODALI (TAM EKRAN OPAK GİRİŞ) -->
     <div id="loginModal" class="modal-overlay" style="background:linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0c7894 100%); z-index:30000;">
         <div class="modal-card" style="max-width:460px;">
-            <div class="modal-header">
-                <span>🔐 AS YAPI MARKET - KULLANICI GİRİŞİ</span>
-                <button type="button" class="win-btn win-btn-sm" style="padding:2px 8px;" onclick="toggleLoginNewCompanyForm()">➕ Yeni Şirket Oluştur</button>
+            <div class="modal-header" style="flex-wrap:wrap; gap:6px;">
+                <span>🔐 KULLANICI GİRİŞİ</span>
+                <div style="display:flex; gap:5px;">
+                    <button type="button" class="win-btn win-btn-sm" style="padding:2px 7px;" onclick="toggleLoginMode('new')">➕ Yeni Şirket</button>
+                    <button type="button" class="win-btn win-btn-amber win-btn-sm" style="padding:2px 7px;" onclick="toggleLoginMode('cloud')">☁️ Buluttan Bağla</button>
+                </div>
             </div>
             <div class="modal-body">
                 <div style="text-align:center; margin-bottom:10px;" id="loginLogoArea"></div>
@@ -1573,7 +1576,19 @@
                     </div>
                     <div style="display:flex; gap:8px;">
                         <button type="button" class="win-btn win-btn-success" style="flex:1; justify-content:center;" onclick="createNewCompanyFromLogin()">✅ Oluştur ve Giriş Yap</button>
-                        <button type="button" class="win-btn" onclick="toggleLoginNewCompanyForm(false)">Geri</button>
+                        <button type="button" class="win-btn" onclick="toggleLoginMode('main')">Geri</button>
+                    </div>
+                </div>
+                <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
+                    <div style="font-weight:800; color:#1e3a8a; margin-bottom:6px;">☁️ Başka Cihazdaki Şirketi Buluttan Bağla</div>
+                    <p style="font-size:11px; color:#475569; margin-bottom:8px;">Bilgisayarda oluşturup buluta gönderdiğiniz şirketin Firebase URL ve Kanal Anahtarını girin:</p>
+                    <div class="form-group" style="margin-bottom:6px;"><label>Firebase Veritabanı URL *</label><input type="text" id="loginCloudUrl" class="win-input" placeholder="https://...-rtdb.europe-west1.firebasedatabase.app"></div>
+                    <div class="form-group" style="margin-bottom:6px;"><label>Şirket Kanal Anahtarı (syncKey) *</label><input type="text" id="loginCloudKey" class="win-input" placeholder="Örn: ASYAPI-123456"></div>
+                    <div class="form-group" style="margin-bottom:10px;"><label>Güvenlik Anahtarı (Varsa)</label><input type="password" id="loginCloudSecret" class="win-input" placeholder="Yoksa boş bırakın"></div>
+                    <div id="loginCloudErr" style="color:#b91c1c; font-weight:700; font-size:11px; margin-bottom:6px; display:none;"></div>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="win-btn win-btn-primary" style="flex:1; justify-content:center;" onclick="connectCompanyFromCloud()">⬇️ Şirketi Buluttan Getir</button>
+                        <button type="button" class="win-btn" onclick="toggleLoginMode('main')">Geri</button>
                     </div>
                 </div>
             </div>
@@ -2551,14 +2566,61 @@ db = {
         // ============================================================
         // 3. KULLANICI GİRİŞİ, YETKİLENDİRME VE SİSTEMDEN ÇIKIŞ
         // ============================================================
-        function toggleLoginNewCompanyForm(forceState) {
+        function toggleLoginMode(mode = 'main') {
             const mainWrap = document.getElementById('loginMainFormWrap');
             const newWrap = document.getElementById('loginNewCompanyWrap');
-            if (!mainWrap || !newWrap) return;
-            const showNew = (typeof forceState === 'boolean') ? forceState : (newWrap.style.display === 'none');
-            newWrap.style.display = showNew ? 'block' : 'none';
-            mainWrap.style.display = showNew ? 'none' : 'block';
-            if (showNew) setTimeout(() => document.getElementById('loginNewCmpKisaAd')?.focus(), 40);
+            const cldWrap = document.getElementById('loginCloudCompanyWrap');
+            if (!mainWrap || !newWrap || !cldWrap) return;
+            mainWrap.style.display = (mode === 'main') ? 'block' : 'none';
+            newWrap.style.display = (mode === 'new') ? 'block' : 'none';
+            cldWrap.style.display = (mode === 'cloud') ? 'block' : 'none';
+            if (mode === 'new') setTimeout(() => document.getElementById('loginNewCmpKisaAd')?.focus(), 40);
+            if (mode === 'cloud') {
+                const curCfg = getCloudConfig();
+                if (curCfg.dbUrl && !document.getElementById('loginCloudUrl').value) {
+                    document.getElementById('loginCloudUrl').value = curCfg.dbUrl;
+                }
+                setTimeout(() => document.getElementById('loginCloudKey')?.focus(), 40);
+            }
+        }
+
+        async function connectCompanyFromCloud() {
+            const dbUrl = document.getElementById('loginCloudUrl').value.trim();
+            const syncKey = document.getElementById('loginCloudKey').value.trim();
+            const secret = document.getElementById('loginCloudSecret').value.trim();
+            const errEl = document.getElementById('loginCloudErr');
+            if (errEl) errEl.style.display = 'none';
+            if (!dbUrl || !syncKey) {
+                if (errEl) { errEl.textContent = 'Lütfen Firebase URL ve Kanal Anahtarını giriniz!'; errEl.style.display = 'block'; }
+                return;
+            }
+            const url = buildCloudEndpoint({ enabled: true, dbUrl, syncKey, secret });
+            try {
+                const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const remoteData = await res.json();
+                if (!remoteData || typeof remoteData !== 'object' || !remoteData.sirket) {
+                    throw new Error('Bu kanal anahtarında kayıtlı şirket verisi bulunamadı.');
+                }
+                const cmpId = 'CMP-' + Date.now();
+                const sKey = 'AS_YAPI_DB_' + Date.now();
+                storageSet(sKey, JSON.stringify(remoteData));
+                const reg = getCompanyRegistry();
+                reg.list.push({ id: cmpId, ad: remoteData.sirket.kisaAd || syncKey, storageKey: sKey });
+                reg.activeId = cmpId;
+                saveCompanyRegistry(reg);
+                STORAGE_KEY = sKey;
+                saveCloudConfig({ enabled: true, dbUrl, syncKey, secret, lastSync: todayStr() });
+                db = loadDB();
+                applyTheme((db.uiPrefs && db.uiPrefs.theme) || 'xp-classic', true);
+                applyWorkspaceBg();
+                refreshBrandUI();
+                updateCloudBadge();
+                initLoginModal();
+                showToast(`☁️ "${db.sirket.kisaAd}" şirketi buluttan eklendi! Şimdi giriş yapabilirsiniz.`);
+            } catch (err) {
+                if (errEl) { errEl.textContent = '❌ Bağlantı hatası: ' + err.message; errEl.style.display = 'block'; }
+            }
         }
 
         function createNewCompanyFromLogin() {
@@ -2586,7 +2648,7 @@ db = {
             stokFisRows = [];
             document.getElementById('loginNewCmpKisaAd').value = '';
             document.getElementById('loginNewCmpUnvan').value = '';
-            toggleLoginNewCompanyForm(false);
+            toggleLoginMode('main');
             document.getElementById('loginModal').style.display = 'none';
             document.getElementById('activeUserLabel').textContent = `${currentUser.adSoyad} (${currentUser.rol})`;
             applyRolePermissions();
@@ -2600,7 +2662,7 @@ db = {
         }
 
         function initLoginModal() {
-            toggleLoginNewCompanyForm(false);
+            toggleLoginMode('main');
             const reg = getCompanyRegistry();
             const cmpSel = document.getElementById('loginCompanySelect');
             if (cmpSel) {
@@ -8005,32 +8067,59 @@ function editPersonelModal(prsId) {
             showToast('📄 Tasarımlı PDF belgesi cihazınıza indirildi.');
         }
 
+        function fallbackOpenOrShowPdfLink(blob, fileName) {
+            const url = URL.createObjectURL(blob);
+            const win = window.open(url, '_blank');
+            if (win) {
+                setTimeout(() => URL.revokeObjectURL(url), 15000);
+                showToast('📄 Tasarımlı PDF açıldı.');
+                return;
+            }
+            // In iOS Home Screen PWA, show an inline direct download/open link inside preview modal
+            const paper = document.getElementById('printPreviewPaper');
+            if (paper) {
+                let bar = document.getElementById('iosPdfFallbackBar');
+                if (!bar) {
+                    bar = document.createElement('div');
+                    bar.id = 'iosPdfFallbackBar';
+                    bar.style.cssText = 'background:#eff6ff; border:2px solid #2563eb; border-radius:6px; padding:10px; margin-bottom:10px; text-align:center;';
+                    paper.prepend(bar);
+                }
+                bar.innerHTML = `<div style="font-weight:800; color:#1e3a8a; margin-bottom:6px;">📄 PDF Dosyanız Hazır</div>
+                    <a href="${url}" download="${escHtml(fileName)}" target="_blank" class="win-btn win-btn-primary" style="text-decoration:none; display:inline-flex;">📥 PDF'i Aç / Kaydet (${escHtml(fileName)})</a>`;
+            }
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
         function shareOrOpenPrintDoc() {
             const titleText = currentPrintTitle || 'AS_YAPI_BELGE';
             const fileName = `${titleText}_${todayStr()}.pdf`;
-            const blob = generatePdfBlobFromPreview();
-            const file = new File([blob], fileName, { type: 'application/pdf' });
-
-            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-                navigator.share({
-                    title: titleText,
-                    files: [file]
-                }).catch(() => {});
+            let blob;
+            try {
+                blob = generatePdfBlobFromPreview();
+            } catch (e) {
+                showToast('❌ PDF oluşturulurken hata oluştu: ' + e.message, true);
                 return;
             }
 
-            const url = URL.createObjectURL(blob);
-            const win = window.open(url, '_blank');
-            if (!win) {
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = fileName;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
+            if (navigator.share) {
+                try {
+                    const file = new File([blob], fileName, { type: 'application/pdf' });
+                    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                        navigator.share({ title: titleText, files: [file] }).catch((err) => {
+                            if (err && err.name === 'AbortError') return;
+                            fallbackOpenOrShowPdfLink(blob, fileName);
+                        });
+                        return;
+                    }
+                } catch (e) {}
             }
-            setTimeout(() => URL.revokeObjectURL(url), 10000);
-            showToast('📄 Tasarımlı PDF belgesi oluşturuldu.');
+            fallbackOpenOrShowPdfLink(blob, fileName);
         }
 
         function printHareketDekont(kaynakTip, refId) {
