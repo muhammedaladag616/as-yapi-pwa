@@ -920,7 +920,7 @@
         #mobileBottomNav { display: none; }
         #mobileDrawer { display: none; }
 
-        @media (max-width: 768px) {
+        @media (max-width: 768px), (max-width: 950px) and (max-height: 520px) {
             html, body {
                 overflow-x: hidden;
             }
@@ -1076,6 +1076,79 @@
                 gap: 8px;
                 cursor: pointer;
                 text-align: left;
+            }
+        }
+        @media (max-width: 950px) and (max-height: 520px) {
+            #brandHeader { padding: 4px 10px; }
+            .logo-box { height: 30px; min-width: 38px; }
+            #mobileBottomNav { height: 46px; }
+            .mob-nav-icon { font-size: 16px; }
+            .mob-nav-btn { font-size: 9.5px; }
+            #workspace { padding-bottom: 54px; }
+        }
+        @media (max-width: 768px) {
+            .table-wrap { border: none; background: transparent; overflow-x: visible; }
+            table.win-table.mob-card-table,
+            table.win-table.mob-card-table tbody,
+            table.win-table.mob-card-table tr,
+            table.win-table.mob-card-table td {
+                display: block;
+                width: 100%;
+            }
+            table.win-table.mob-card-table {
+                background: transparent;
+            }
+            table.win-table.mob-card-table thead {
+                display: none;
+            }
+            table.win-table.mob-card-table tr {
+                background: #ffffff;
+                border: 1px solid #cbd5e1;
+                border-radius: 8px;
+                margin-bottom: 8px;
+                padding: 6px 10px;
+                box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+            }
+            table.win-table.mob-card-table tr.row-stok-giris {
+                background: #f0fdf4 !important;
+                border-color: #86efac !important;
+            }
+            table.win-table.mob-card-table tr.row-stok-cikis {
+                background: #fef2f2 !important;
+                border-color: #fca5a5 !important;
+            }
+            table.win-table.mob-card-table td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 10px;
+                padding: 5px 0;
+                border: none;
+                border-bottom: 1px dashed #e2e8f0;
+                text-align: right !important;
+                word-break: break-word;
+            }
+            table.win-table.mob-card-table td:last-child {
+                border-bottom: none;
+                justify-content: flex-end;
+                flex-wrap: wrap;
+                gap: 5px;
+                padding-top: 7px;
+            }
+            table.win-table.mob-card-table td::before {
+                content: attr(data-label);
+                font-weight: 700;
+                color: #475569;
+                font-size: 11px;
+                text-align: left;
+                flex-shrink: 0;
+            }
+            table.win-table.mob-card-table td[colspan] {
+                display: block;
+                text-align: center !important;
+            }
+            table.win-table.mob-card-table td[colspan]::before {
+                display: none;
             }
         }
         @media (max-width: 480px) {
@@ -2961,11 +3034,31 @@ db = {
             document.getElementById(activeId)?.classList.add('active');
         }
 
+        function applyMobileTableLabels(rootEl) {
+            const scope = rootEl || document.getElementById('workspace');
+            if (!scope) return;
+            scope.querySelectorAll('table.win-table').forEach(tbl => {
+                const headers = Array.from(tbl.querySelectorAll('thead th')).map(th => th.innerText.replace(/\s+/g, ' ').trim());
+                if (!headers.length || headers.length > 13) return;
+                if (tbl.querySelector('input[id^="sfMiktar_"], input[onchange*="updateTeklifItemField"]')) return;
+                tbl.classList.add('mob-card-table');
+                tbl.querySelectorAll('tbody tr').forEach(tr => {
+                    const tds = tr.querySelectorAll('td');
+                    if (tds.length === 1 && tds[0].hasAttribute('colspan')) return;
+                    tds.forEach((td, idx) => {
+                        if (headers[idx]) td.setAttribute('data-label', headers[idx]);
+                    });
+                });
+            });
+        }
+
         function setWorkspaceHtml(html) {
             if (window._liveSearchOffscreen) {
                 window._liveSearchOffscreen.innerHTML = html;
             } else {
-                document.getElementById('workspace').innerHTML = html;
+                const ws = document.getElementById('workspace');
+                ws.innerHTML = html;
+                applyMobileTableLabels(ws);
             }
         }
 
@@ -3003,6 +3096,7 @@ db = {
             } else if (oldStrip && !newStrip) {
                 oldStrip.remove();
             }
+            applyMobileTableLabels(liveWin);
         }
 
         function closeWorkspace() {
