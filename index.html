@@ -2120,6 +2120,7 @@
             }
             const cfg = getCloudConfig();
             if (cfg.enabled && cfg.dbUrl) {
+                hasPendingCloudPush = true;
                 clearTimeout(cloudSyncTimer);
                 cloudSyncTimer = setTimeout(() => { pushToCloud(true); }, 900);
             }
@@ -2378,6 +2379,8 @@
         const CLOUD_CFG_KEY = 'AS_YAPI_CLOUD_CONFIG_V1';
         let cloudSyncTimer = null;
         let isCloudPulling = false;
+        let isCloudPushing = false;
+        let hasPendingCloudPush = false;
         const localTabChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('AS_YAPI_MARKET_SYNC') : null;
 
         if (localTabChannel) {
@@ -2454,17 +2457,23 @@
                         }
                     }
                 }
+                isCloudPushing = true;
                 updateCloudBadge('Buluta Yazılıyor...');
-                db._updatedAt = Date.now();
+                db._isDefaultSample = false;
+                db._updatedAt = Math.max(Date.now(), (Number(db._updatedAt) || 0) + 1);
                 db._updatedBy = currentUser ? currentUser.username : 'sistem';
+                storageSet(STORAGE_KEY, JSON.stringify(db));
                 const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(db) });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
+                hasPendingCloudPush = false;
+                isCloudPushing = false;
                 cfg.lastSync = `${todayStr()} ${new Date().toLocaleTimeString('tr-TR')}`;
                 saveCloudConfig(cfg);
                 updateCloudBadge('Bulut Güncel ✓');
                 if (!silent) showToast('☁️ Tüm veriler bulut sunucusuna başarıyla gönderildi.');
                 return true;
             } catch (err) {
+                isCloudPushing = false;
                 updateCloudBadge('Bulut Bağlantı Hatası!', true);
                 if (!silent) showToast('❌ Bulut gönderim hatası: ' + err.message, true);
                 return false;
@@ -2474,6 +2483,7 @@
         async function pullFromCloud(silent = true, forceOverwrite = false) {
             const cfg = getCloudConfig();
             if (!cfg.enabled || !cfg.dbUrl || isCloudPulling) return false;
+            if (!forceOverwrite && (isCloudPushing || hasPendingCloudPush)) return false;
             const url = buildCloudEndpoint(cfg);
             if (!url) return false;
             isCloudPulling = true;
@@ -2517,12 +2527,19 @@ db = {
     puantaj: remoteData.puantaj || {},
     personelHareketleri: Array.isArray(remoteData.personelHareketleri) ? remoteData.personelHareketleri : [],
     onayBekleyenTalepler: Array.isArray(remoteData.onayBekleyenTalepler) ? remoteData.onayBekleyenTalepler : [],
-    islemLoglari: Array.isArray(remoteData.islemLoglari) ? remoteData.islemLoglari : []
+    islemLoglari: Array.isArray(remoteData.islemLoglari) ? remoteData.islemLoglari : [],
+    _isDefaultSample: false,
+    _updatedAt: Number(remoteData._updatedAt) || Date.now()
 };
+                    storageSet(STORAGE_KEY, JSON.stringify(db));
                     refreshBrandUI();
                     updateApprovalBadge();
-                    if (currentUser && currentModule) openModule(currentModule, currentSubTab);
-                    else if (currentUser) renderWelcomeDashboard();
+                    const activeEl = document.activeElement;
+                    const isTyping = silent && activeEl && activeEl.closest('#workspace') && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName);
+                    if (!isTyping) {
+                        if (currentUser && currentModule) openModule(currentModule, currentSubTab);
+                        else if (currentUser) renderWelcomeDashboard();
+                    }
                     if (!silent) showToast('☁️ Buluttaki en güncel veriler cihaza indirildi!');
                 } else if (!silent) {
                     showToast('✅ Cihazınızdaki veriler zaten bulut ile tamamen güncel.');
@@ -2663,6 +2680,7 @@ db = {
                 }
                 const cmpId = 'CMP-' + Date.now();
                 const sKey = 'AS_YAPI_DB_' + Date.now();
+                remoteData._isDefaultSample = false;
                 storageSet(sKey, JSON.stringify(remoteData));
                 const reg = getCompanyRegistry();
                 reg.list.push({ id: cmpId, ad: remoteData.sirket.kisaAd || syncKey, storageKey: sKey });
@@ -2886,7 +2904,11 @@ db = {
                     currentSubTab = '';
                     document.querySelectorAll('#iconToolbar .tool-btn').forEach(b => b.classList.remove('active'));
                     document.getElementById('activeUserLabel').textContent = 'Oturum Kapatıldı';
-                    try { window.close(); } catch (e) {}
+                    if (db && db.autoBackupOnExit) {
+                        setTimeout(() => { try { window.close(); } catch (e) {} }, 1200);
+                    } else {
+                        try { window.close(); } catch (e) {}
+                    }
                     document.getElementById('workspace').innerHTML = `
                         <div class="welcome-board" style="max-width:480px; margin:auto; padding:28px;">
                             <div style="display:flex; justify-content:center; margin-bottom:10px;">${getLogoHtml(58)}</div>
@@ -7815,8 +7837,10 @@ function editPersonelModal(prsId) {
             const a = document.createElement('a');
             a.href = url;
             a.download = `AS_YAPI_YEDEK_${todayStr()}.json`;
+            document.body.appendChild(a);
             a.click();
-            URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 3000);
             showToast('💾 Aktif şirket yedeği (.json) indirildi.');
         }
 
@@ -7844,8 +7868,10 @@ function editPersonelModal(prsId) {
             const a = document.createElement('a');
             a.href = url;
             a.download = `AS_YAPI_TUM_SIRKETLER_YEDEK_${todayStr()}.json`;
+            document.body.appendChild(a);
             a.click();
-            URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 3000);
             showToast(`📦 ${companies.length} şirketin tüm verileri tek dosyada yedeklendi.`);
         }
 
