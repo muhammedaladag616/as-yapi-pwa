@@ -2410,6 +2410,7 @@
         function saveCloudConfig(cfg) {
             const key = (STORAGE_KEY === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + STORAGE_KEY);
             try { localStorage.setItem(key, JSON.stringify(cfg)); } catch (e) {}
+            if (cfg && cfg.dbUrl) saveGlobalCloudBase(cfg.dbUrl, cfg.secret || '');
             updateCloudBadge();
         }
 
@@ -2429,6 +2430,174 @@
             } else {
                 txt.textContent = 'Yerel Kayıt (Bulut Ayarla)';
                 badge.style.borderColor = 'rgba(255,255,255,0.4)';
+            }
+        }
+
+        const GLOBAL_CLOUD_CFG_KEY = 'AS_YAPI_GLOBAL_CLOUD_CFG_V1';
+        const GLOBAL_META_TS_KEY = 'AS_YAPI_GLOBAL_META_TS_V1';
+
+        function getGlobalCloudEndpoint(overrideCfg = null) {
+            let cfg = overrideCfg;
+            if (!cfg || !cfg.dbUrl) {
+                try {
+                    const raw = storageGet(GLOBAL_CLOUD_CFG_KEY);
+                    if (raw) cfg = JSON.parse(raw);
+                } catch (e) {}
+            }
+            if (!cfg || !cfg.dbUrl) {
+                const cur = getCloudConfig();
+                if (cur && cur.dbUrl) cfg = cur;
+            }
+            if (!cfg || !cfg.dbUrl) {
+                const reg = getCompanyRegistry();
+                for (const c of reg.list) {
+                    const key = (c.storageKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + c.storageKey);
+                    try {
+                        const raw = localStorage.getItem(key);
+                        if (raw) {
+                            const parsed = JSON.parse(raw);
+                            if (parsed && parsed.dbUrl) { cfg = parsed; break; }
+                        }
+                    } catch (e) {}
+                }
+            }
+            if (!cfg || !cfg.dbUrl) return '';
+            let base = String(cfg.dbUrl).trim().replace(/\/+$/, '');
+            if (!base.startsWith('http://') && !base.startsWith('https://')) base = 'https://' + base;
+            let url = `${base}/as_yapi_market/_global_meta.json`;
+            if (cfg.secret && cfg.secret.trim()) url += `?auth=${encodeURIComponent(cfg.secret.trim())}`;
+            return url;
+        }
+
+        function saveGlobalCloudBase(dbUrl, secret = '') {
+            if (!dbUrl) return;
+            storageSet(GLOBAL_CLOUD_CFG_KEY, JSON.stringify({ dbUrl: dbUrl.trim(), secret: (secret || '').trim() }));
+        }
+
+        async function pushGlobalMetaToCloud(deletedId = null) {
+            const url = getGlobalCloudEndpoint();
+            if (!url) return false;
+            try {
+                let existing = null;
+                try {
+                    const gRes = await fetch(url, { method: 'GET', cache: 'no-store' });
+                    if (gRes.ok) existing = await gRes.json();
+                } catch (e) {}
+
+                const reg = getCompanyRegistry();
+                const deletedIds = Array.isArray(existing?.deletedIds) ? [...existing.deletedIds] : [];
+                if (deletedId && !deletedIds.includes(deletedId)) deletedIds.push(deletedId);
+
+                const companiesMeta = reg.list.map(c => {
+                    const cKey = (c.storageKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + c.storageKey);
+                    let syncKey = (c.storageKey === DEFAULT_STORAGE_KEY) ? 'ASYAPI-2026-MERKEZ' : ('ASYAPI-' + c.storageKey.replace(/[^a-zA-Z0-9]/g, '').slice(-8));
+                    try {
+                        const raw = localStorage.getItem(cKey);
+                        if (raw) {
+                            const p = JSON.parse(raw);
+                            if (p && p.syncKey) syncKey = p.syncKey;
+                        }
+                    } catch (e) {}
+                    return { id: c.id, ad: c.ad, storageKey: c.storageKey, syncKey };
+                });
+
+                const ts = Date.now();
+                const payload = {
+                    masterPass: getMasterCompanyPass(),
+                    companies: companiesMeta,
+                    deletedIds,
+                    _updatedAt: ts
+                };
+                const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (res.ok) storageSet(GLOBAL_META_TS_KEY, String(ts));
+                return res.ok;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        async function pullGlobalMetaFromCloud() {
+            const url = getGlobalCloudEndpoint();
+            if (!url) return false;
+            try {
+                const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+                if (!res.ok) return false;
+                const meta = await res.json();
+                if (!meta || typeof meta !== 'object') return false;
+
+                let changed = false;
+                if (meta.masterPass && meta.masterPass !== getMasterCompanyPass()) {
+                    setMasterCompanyPass(meta.masterPass);
+                    changed = true;
+                }
+
+                const reg = getCompanyRegistry();
+                const deletedIds = Array.isArray(meta.deletedIds) ? meta.deletedIds : [];
+                const beforeLen = reg.list.length;
+
+                if (deletedIds.length) {
+                    const filtered = reg.list.filter(c => !deletedIds.includes(c.id));
+                    if (filtered.length > 0 && filtered.length < reg.list.length) {
+                        reg.list.forEach(c => {
+                            if (deletedIds.includes(c.id)) {
+                                try { localStorage.removeItem(c.storageKey); } catch (e) {}
+                                try { localStorage.removeItem(CLOUD_CFG_KEY + '_' + c.storageKey); } catch (e) {}
+                                try { localStorage.removeItem(THEME_STORAGE_KEY + '_' + c.storageKey); } catch (e) {}
+                            }
+                        });
+                        reg.list = filtered;
+                        if (!reg.list.some(c => c.id === reg.activeId)) {
+                            reg.activeId = reg.list[0].id;
+                            STORAGE_KEY = reg.list[0].storageKey;
+                        }
+                        changed = true;
+                    }
+                }
+
+                let globalCfg = null;
+                try {
+                    const gRaw = storageGet(GLOBAL_CLOUD_CFG_KEY);
+                    if (gRaw) globalCfg = JSON.parse(gRaw);
+                } catch (e) {}
+                if (!globalCfg || !globalCfg.dbUrl) {
+                    const cur = getCloudConfig();
+                    if (cur && cur.dbUrl) globalCfg = cur;
+                }
+
+                if (Array.isArray(meta.companies)) {
+                    meta.companies.forEach(mc => {
+                        if (!mc || !mc.id || deletedIds.includes(mc.id)) return;
+                        const exists = reg.list.find(c => c.id === mc.id || c.storageKey === mc.storageKey);
+                        if (!exists) {
+                            reg.list.push({ id: mc.id, ad: mc.ad, storageKey: mc.storageKey });
+                            if (globalCfg && globalCfg.dbUrl && mc.syncKey) {
+                                const cKey = (mc.storageKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + mc.storageKey);
+                                try {
+                                    if (!localStorage.getItem(cKey)) {
+                                        localStorage.setItem(cKey, JSON.stringify({
+                                            enabled: true,
+                                            dbUrl: globalCfg.dbUrl,
+                                            syncKey: mc.syncKey,
+                                            secret: globalCfg.secret || '',
+                                            lastSync: ''
+                                        }));
+                                    }
+                                } catch (e) {}
+                            }
+                            changed = true;
+                        } else if (mc.ad && exists.ad !== mc.ad) {
+                            exists.ad = mc.ad;
+                            changed = true;
+                        }
+                    });
+                }
+
+                if (changed || reg.list.length !== beforeLen) {
+                    saveCompanyRegistry(reg);
+                }
+                return changed;
+            } catch (e) {
+                return false;
             }
         }
 
@@ -2722,7 +2891,20 @@ db = {
             saveCompanyRegistry(reg);
 
             STORAGE_KEY = sKey;
+            const gUrl = getGlobalCloudEndpoint();
+            if (gUrl) {
+                try {
+                    const gCfg = JSON.parse(storageGet(GLOBAL_CLOUD_CFG_KEY) || '{}');
+                    if (gCfg.dbUrl) {
+                        const defSyncKey = 'ASYAPI-' + sKey.replace(/[^a-zA-Z0-9]/g, '').slice(-8);
+                        saveCloudConfig({ enabled: true, dbUrl: gCfg.dbUrl, syncKey: defSyncKey, secret: gCfg.secret || '', lastSync: '' });
+                    }
+                } catch (e) {}
+            }
             db = loadDB();
+            db._isDefaultSample = false;
+            saveDB();
+            pushGlobalMetaToCloud();
             currentUser = db.kullanicilar[0];
             selectedCariId = 'ALL';
             selectedKasaRaporId = 'ALL';
@@ -2765,6 +2947,7 @@ db = {
                 STORAGE_KEY = reg.list[0].storageKey;
             }
             saveCompanyRegistry(reg);
+            pushGlobalMetaToCloud(cmpId);
             if (wasActive) {
                 db = loadDB();
                 selectedCariId = 'ALL';
@@ -2836,21 +3019,47 @@ db = {
             );
         }
 
-        function initLoginModal() {
-            toggleLoginMode('main');
+        function refreshLoginDropdowns() {
             const reg = getCompanyRegistry();
             const cmpSel = document.getElementById('loginCompanySelect');
             if (cmpSel) {
                 cmpSel.innerHTML = reg.list.map(c => `<option value="${escHtml(c.id)}" ${c.id === reg.activeId ? 'selected' : ''}>${escHtml(c.ad)}</option>`).join('');
             }
-            document.getElementById('loginLogoArea').innerHTML = getLogoHtml(54) + `<div style="font-weight:800; color:#1e3a8a; margin-top:4px;">${escHtml(db.sirket.kisaAd)}</div>`;
+            const logoArea = document.getElementById('loginLogoArea');
+            if (logoArea) {
+                logoArea.innerHTML = getLogoHtml(54) + `<div style="font-weight:800; color:#1e3a8a; margin-top:4px;">${escHtml(db.sirket.kisaAd)}</div>`;
+            }
             const sel = document.getElementById('loginUserSelect');
-            sel.innerHTML = db.kullanicilar.map(u => `<option value="${escHtml(u.username)}">${escHtml(u.adSoyad)} (${escHtml(u.username)} - ${escHtml(u.rol)})</option>`).join('');
+            if (sel) {
+                const prevUser = sel.value;
+                sel.innerHTML = db.kullanicilar.map(u => `<option value="${escHtml(u.username)}">${escHtml(u.adSoyad)} (${escHtml(u.username)} - ${escHtml(u.rol)})</option>`).join('');
+                if (prevUser && db.kullanicilar.some(u => u.username === prevUser)) sel.value = prevUser;
+            }
+        }
+
+        async function syncLoginWithCloud() {
+            const metaChanged = await pullGlobalMetaFromCloud();
+            if (metaChanged) {
+                db = loadDB();
+            }
+            const cfg = getCloudConfig();
+            if (cfg.enabled && cfg.dbUrl) {
+                await pullFromCloud(true, false);
+            }
+            if (document.getElementById('loginModal')?.style.display !== 'none') {
+                refreshLoginDropdowns();
+            }
+        }
+
+        function initLoginModal() {
+            toggleLoginMode('main');
+            refreshLoginDropdowns();
             const pwInput = document.getElementById('loginPasswordInput');
             pwInput.value = '';
             document.getElementById('loginErrorBox').style.display = 'none';
             document.getElementById('loginModal').style.display = 'flex';
             setTimeout(() => pwInput.focus(), 50);
+            syncLoginWithCloud();
         }
 
         function attemptLogin() {
@@ -7490,6 +7699,7 @@ function editPersonelModal(prsId) {
             const secret = document.getElementById('cldSecret').value.trim();
             if (enabled && !dbUrl) return showToast('Lütfen Bulut Veritabanı URL adresini giriniz!', true);
             saveCloudConfig({ enabled, dbUrl, syncKey, secret, lastSync: '' });
+            if (enabled) pushGlobalMetaToCloud();
             if (!enabled) {
                 showToast('ℹ️ Bulut senkronizasyonu pasif konuma alındı.');
                 return;
@@ -7599,6 +7809,7 @@ function editPersonelModal(prsId) {
             setMasterCompanyPass(newP);
             addAuditLog('Şirket Oluşturma Yetki Şifresi Değiştirildi', 'Yönetici tarafından güncellendi.');
             saveDB();
+            pushGlobalMetaToCloud();
             document.getElementById('setMasterOldPass').value = '';
             document.getElementById('setMasterNewPass').value = '';
             showToast('✅ Şirket oluşturma yetki şifresi güncellendi.');
@@ -7619,6 +7830,7 @@ function editPersonelModal(prsId) {
                 saveCompanyRegistry(reg);
             }
             saveDB();
+            pushGlobalMetaToCloud();
             refreshBrandUI();
             showToast('✅ Şirket bilgileri güncellendi.');
         }
@@ -7644,7 +7856,11 @@ function editPersonelModal(prsId) {
             updateCloudBadge();
             updateApprovalBadge();
             if (fromLogin) {
-                initLoginModal();
+                refreshLoginDropdowns();
+                const cfg = getCloudConfig();
+                if (cfg.enabled && cfg.dbUrl) {
+                    pullFromCloud(true, false).then(() => refreshLoginDropdowns());
+                }
             } else {
                 showToast(`🏢 "${target.ad}" şirketine geçildi. Lütfen giriş yapın.`);
                 lockScreen();
