@@ -2531,12 +2531,12 @@
 
         async function pullGlobalMetaFromCloud() {
             const url = getGlobalCloudEndpoint();
-            if (!url) return false;
+            if (!url) return { ok: false, reason: 'no_url' };
             try {
                 const res = await fetch(url, { method: 'GET', cache: 'no-store' });
-                if (!res.ok) return false;
+                if (!res.ok) return { ok: false, reason: 'HTTP ' + res.status };
                 const meta = await res.json();
-                if (!meta || typeof meta !== 'object') return false;
+                if (!meta || typeof meta !== 'object') return { ok: false, reason: 'empty' };
 
                 let changed = false;
                 if (meta.masterPass && meta.masterPass !== getMasterCompanyPass()) {
@@ -2608,9 +2608,9 @@
                 if (changed || reg.list.length !== beforeLen) {
                     saveCompanyRegistry(reg);
                 }
-                return changed;
+                return { ok: true, changed };
             } catch (e) {
-                return false;
+                return { ok: false, reason: e.message };
             }
         }
 
@@ -2652,7 +2652,10 @@
                 cfg.lastSync = `${todayStr()} ${new Date().toLocaleTimeString('tr-TR')}`;
                 saveCloudConfig(cfg);
                 updateCloudBadge('Bulut Güncel ✓');
-                if (!silent) showToast('☁️ Tüm veriler bulut sunucusuna başarıyla gönderildi.');
+                if (!silent) {
+                    await pushGlobalMetaToCloud();
+                    showToast('☁️ Tüm veriler ve şirket/şifre ayarları buluta gönderildi.');
+                }
                 return true;
             } catch (err) {
                 isCloudPushing = false;
@@ -2850,9 +2853,23 @@ db = {
             const urlVal = document.getElementById('loginSettingsGlobalUrl')?.value.trim() || '';
             if (!urlVal) return showToast('Lütfen Firebase URL adresini giriniz!', true);
             saveGlobalCloudBase(urlVal, '');
-            await syncLoginWithCloud();
+            const res = await pullGlobalMetaFromCloud();
+            if (!res || !res.ok) {
+                if (res && res.reason === 'empty') {
+                    showToast('ℹ️ Bulutta henüz ortak şirket kaydı yok. Önce diğer cihazda "Buluta Gönder" yapın.', true);
+                } else {
+                    showToast('❌ Bulut eşitleme hatası: ' + (res?.reason || 'Bağlanılamadı'), true);
+                }
+                return;
+            }
+            db = loadDB();
+            const cfg = getCloudConfig();
+            if (cfg.enabled && cfg.dbUrl) {
+                await pullFromCloud(true, true);
+            }
+            refreshLoginDropdowns();
             toggleLoginMode('main');
-            showToast('☁️ Bulut şirket listesi ve şifreler eşitlendi!');
+            showToast('☁️ Güncel şirket listesi, kullanıcılar ve şifreler buluttan alındı!');
         }
 
         async function connectCompanyFromCloud() {
@@ -3069,13 +3086,13 @@ db = {
         }
 
         async function syncLoginWithCloud() {
-            const metaChanged = await pullGlobalMetaFromCloud();
-            if (metaChanged) {
+            const metaRes = await pullGlobalMetaFromCloud();
+            if (metaRes && metaRes.ok && metaRes.changed) {
                 db = loadDB();
             }
             const cfg = getCloudConfig();
             if (cfg.enabled && cfg.dbUrl) {
-                await pullFromCloud(true, false);
+                await pullFromCloud(true, Boolean(db._isDefaultSample));
             }
             if (document.getElementById('loginModal')?.style.display !== 'none') {
                 refreshLoginDropdowns();
