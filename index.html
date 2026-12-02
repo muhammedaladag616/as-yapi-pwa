@@ -7719,86 +7719,240 @@ function editPersonelModal(prsId) {
         function generatePdfBlobFromPreview() {
             const paperEl = document.getElementById('printPreviewPaper');
             const titleText = currentPrintTitle || 'AS_YAPI_BELGE';
-            const lines = [];
-            lines.push(db.sirket.unvan || 'AS YAPI MARKET');
-            lines.push(`${db.sirket.adres || ''} | Tel: ${db.sirket.telefon || ''}`);
-            lines.push('====================================================================');
-            lines.push(`BELGE: ${titleText}   |   TARIH: ${todayStr()}`);
-            lines.push('====================================================================');
-            lines.push('');
+            const W = 1240, H = 1754;
+            const M = 64;
+            const CW = W - M * 2;
+            const pages = [];
 
-            if (paperEl) {
-                const tables = paperEl.querySelectorAll('table');
-                if (tables.length) {
-                    tables.forEach(tbl => {
-                        tbl.querySelectorAll('tr').forEach(tr => {
-                            const cells = Array.from(tr.querySelectorAll('th, td')).map(td => td.innerText.replace(/\s+/g, ' ').trim());
-                            if (cells.length) lines.push(cells.join('  |  '));
-                        });
-                        lines.push('--------------------------------------------------------------------');
-                    });
-                } else {
-                    paperEl.innerText.split('\n').forEach(l => {
-                        if (l.trim()) lines.push(l.trim());
-                    });
+            function newPage() {
+                const c = document.createElement('canvas');
+                c.width = W;
+                c.height = H;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, W, H);
+                return { c, ctx, y: M };
+            }
+
+            function wrapText(ctx, text, maxW) {
+                const words = String(text || '').split(/\s+/);
+                const lines = [];
+                let cur = '';
+                for (const w of words) {
+                    const test = cur ? (cur + ' ' + w) : w;
+                    if (ctx.measureText(test).width > maxW && cur) {
+                        lines.push(cur);
+                        cur = w;
+                    } else {
+                        cur = test;
+                    }
+                }
+                if (cur) lines.push(cur);
+                return lines.length ? lines : [''];
+            }
+
+            let curP = newPage();
+
+            function drawHeader(p) {
+                const ctx = p.ctx;
+                ctx.fillStyle = '#1e3a8a';
+                ctx.font = 'bold 26px "Segoe UI", Arial, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(db.sirket.unvan || 'AS YAPI MARKET', M, p.y + 24);
+
+                ctx.fillStyle = '#475569';
+                ctx.font = '18px "Segoe UI", Arial, sans-serif';
+                const sub = `${db.sirket.adres || ''} | Tel: ${db.sirket.telefon || ''}`;
+                ctx.fillText(sub.slice(0, 85), M, p.y + 52);
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 22px "Segoe UI", Arial, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText(titleText.replace(/_/g, ' ').slice(0, 42), W - M, p.y + 24);
+                ctx.fillStyle = '#475569';
+                ctx.font = '18px "Segoe UI", Arial, sans-serif';
+                ctx.fillText('Tarih: ' + todayStr(), W - M, p.y + 52);
+                ctx.textAlign = 'left';
+
+                ctx.strokeStyle = '#1e3a8a';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(M, p.y + 68);
+                ctx.lineTo(W - M, p.y + 68);
+                ctx.stroke();
+                p.y += 92;
+            }
+
+            drawHeader(curP);
+
+            function ensureSpace(needH) {
+                if (curP.y + needH > H - M - 40) {
+                    pages.push(curP.c);
+                    curP = newPage();
+                    drawHeader(curP);
                 }
             }
 
-            const trAscii = (str) => String(str || '')
-                .replace(/Ğ/g, 'G').replace(/ğ/g, 'g')
-                .replace(/Ü/g, 'U').replace(/ü/g, 'u')
-                .replace(/Ş/g, 'S').replace(/ş/g, 's')
-                .replace(/İ/g, 'I').replace(/ı/g, 'i')
-                .replace(/Ö/g, 'O').replace(/ö/g, 'o')
-                .replace(/Ç/g, 'C').replace(/ç/g, 'c')
-                .replace(/₺/g, 'TL')
-                .replace(/[^\x20-\x7E]/g, ' ');
-
-            const escPdf = (s) => trAscii(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
-            const pageLines = [];
-            const maxLinesPerPage = 46;
-            for (let i = 0; i < lines.length; i += maxLinesPerPage) {
-                pageLines.push(lines.slice(i, i + maxLinesPerPage));
-            }
-            if (!pageLines.length) pageLines.push(['AS YAPI MARKET']);
-
-            let objects = [];
-            objects.push('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj');
-            const kidsRefs = pageLines.map((_, idx) => `${4 + idx * 2} 0 R`).join(' ');
-            objects.push(`2 0 obj << /Type /Pages /Kids [${kidsRefs}] /Count ${pageLines.length} >> endobj`);
-            objects.push('3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj');
-
-            pageLines.forEach((pLines, idx) => {
-                const pageObjNum = 4 + idx * 2;
-                const contentObjNum = 5 + idx * 2;
-                let stream = 'BT\n/F1 9 Tf\n36 800 Td\n14 TL\n';
-                pLines.forEach(ln => {
-                    stream += `(${escPdf(ln.slice(0, 105))}) Tj\nT*\n`;
+            if (paperEl) {
+                const tables = Array.from(paperEl.querySelectorAll('table'));
+                // Draw non-table intro blocks if present
+                const infoDivs = Array.from(paperEl.children).filter(el =>
+                    !el.classList.contains('print-header') &&
+                    el.tagName !== 'TABLE' &&
+                    !el.querySelector('table')
+                );
+                infoDivs.forEach(div => {
+                    const txtLines = div.innerText.split('\n').map(s => s.trim()).filter(Boolean);
+                    if (!txtLines.length) return;
+                    curP.ctx.font = '19px "Segoe UI", Arial, sans-serif';
+                    const wrapped = [];
+                    txtLines.forEach(l => wrapText(curP.ctx, l, CW - 28).forEach(wl => wrapped.push(wl)));
+                    const boxH = wrapped.length * 28 + 22;
+                    ensureSpace(boxH);
+                    curP.ctx.fillStyle = '#f8fafc';
+                    curP.ctx.strokeStyle = '#cbd5e1';
+                    curP.ctx.lineWidth = 1.5;
+                    curP.ctx.fillRect(M, curP.y, CW, boxH);
+                    curP.ctx.strokeRect(M, curP.y, CW, boxH);
+                    curP.ctx.fillStyle = '#0f172a';
+                    wrapped.forEach((wl, idx) => {
+                        curP.ctx.fillText(wl, M + 14, curP.y + 28 + idx * 28);
+                    });
+                    curP.y += boxH + 16;
                 });
-                stream += 'ET';
-                objects.push(`${pageObjNum} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentObjNum} 0 R >> endobj`);
-                objects.push(`${contentObjNum} 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj`);
-            });
 
-            let pdf = '%PDF-1.4\n';
-            const offsets = [0];
-            objects.forEach(obj => {
-                offsets.push(pdf.length);
-                pdf += obj + '\n';
-            });
-            const xrefStart = pdf.length;
-            pdf += `xref\n0 ${objects.length + 1}\n`;
-            pdf += '0000000000 65535 f \n';
-            for (let i = 1; i <= objects.length; i++) {
-                pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+                tables.forEach(tbl => {
+                    const rows = Array.from(tbl.querySelectorAll('tr'));
+                    if (!rows.length) return;
+                    const maxCols = Math.max(...rows.map(r => r.querySelectorAll('th, td').length), 1);
+                    const colW = CW / maxCols;
+
+                    rows.forEach(tr => {
+                        const cells = Array.from(tr.querySelectorAll('th, td'));
+                        const isHeader = cells.every(c => c.tagName === 'TH') && cells.length > 1;
+                        curP.ctx.font = isHeader ? 'bold 18px "Segoe UI", Arial, sans-serif' : '18px "Segoe UI", Arial, sans-serif';
+
+                        const cellLines = cells.map(c => {
+                            const span = Number(c.getAttribute('colspan')) || 1;
+                            return wrapText(curP.ctx, c.innerText.replace(/\s+/g, ' ').trim(), colW * span - 14);
+                        });
+                        const maxLines = Math.max(...cellLines.map(cl => cl.length), 1);
+                        const rowH = maxLines * 24 + 16;
+                        ensureSpace(rowH);
+
+                        let x = M;
+                        cells.forEach((c, idx) => {
+                            const span = Number(c.getAttribute('colspan')) || 1;
+                            const w = colW * span;
+                            const isTh = c.tagName === 'TH';
+                            curP.ctx.fillStyle = isTh ? '#e2e8f0' : '#ffffff';
+                            curP.ctx.fillRect(x, curP.y, w, rowH);
+                            curP.ctx.strokeStyle = '#94a3b8';
+                            curP.ctx.lineWidth = 1;
+                            curP.ctx.strokeRect(x, curP.y, w, rowH);
+
+                            const isRight = c.classList.contains('text-right');
+                            const isPos = c.classList.contains('amt-pos');
+                            const isNeg = c.classList.contains('amt-neg');
+                            curP.ctx.fillStyle = isPos ? '#15803d' : isNeg ? '#b91c1c' : '#0f172a';
+                            curP.ctx.font = (isTh || c.classList.contains('font-bold')) ? 'bold 18px "Segoe UI", Arial, sans-serif' : '18px "Segoe UI", Arial, sans-serif';
+                            curP.ctx.textAlign = isRight ? 'right' : 'left';
+                            const tx = isRight ? (x + w - 8) : (x + 8);
+                            cellLines[idx].forEach((ln, li) => {
+                                curP.ctx.fillText(ln, tx, curP.y + 24 + li * 24);
+                            });
+                            curP.ctx.textAlign = 'left';
+                            x += w;
+                        });
+                        curP.y += rowH;
+                    });
+                    curP.y += 18;
+                });
+
+                // Total / highlight banner if present inside wrapper
+                const totBanners = Array.from(paperEl.querySelectorAll('div')).filter(d =>
+                    d.style && d.style.justifyContent === 'space-between' && d.innerText.includes('TUTAR')
+                );
+                totBanners.forEach(tb => {
+                    ensureSpace(64);
+                    curP.ctx.fillStyle = '#eff6ff';
+                    curP.ctx.strokeStyle = '#2563eb';
+                    curP.ctx.lineWidth = 2;
+                    curP.ctx.fillRect(M, curP.y, CW, 52);
+                    curP.ctx.strokeRect(M, curP.y, CW, 52);
+                    curP.ctx.fillStyle = '#1e3a8a';
+                    curP.ctx.font = 'bold 22px "Segoe UI", Arial, sans-serif';
+                    curP.ctx.fillText(tb.innerText.replace(/\s+/g, ' ').trim().slice(0, 75), M + 16, curP.y + 34);
+                    curP.y += 68;
+                });
             }
-            pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
 
-            return new Blob([pdf], { type: 'application/pdf' });
+            pages.push(curP.c);
+
+            // Build valid multi-page PDF-1.4 with embedded JPEG images
+            const parts = [];
+            let byteLen = 0;
+            const offsets = [0];
+            function pushStr(s) {
+                const enc = new TextEncoder().encode(s);
+                parts.push(enc);
+                byteLen += enc.length;
+            }
+            function pushBytes(u8) {
+                parts.push(u8);
+                byteLen += u8.length;
+            }
+
+            pushStr('%PDF-1.4\n');
+            // 1: Catalog, 2: Pages
+            offsets[1] = byteLen;
+            pushStr('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n');
+
+            const pageObjIds = pages.map((_, i) => 3 + i * 3);
+            offsets[2] = byteLen;
+            pushStr(`2 0 obj << /Type /Pages /Kids [${pageObjIds.map(id => id + ' 0 R').join(' ')}] /Count ${pages.length} >> endobj\n`);
+
+            pages.forEach((canvasEl, i) => {
+                const pageId = 3 + i * 3;
+                const imgId = 4 + i * 3;
+                const contId = 5 + i * 3;
+                const dataUrl = canvasEl.toDataURL('image/jpeg', 0.90);
+                const binStr = atob(dataUrl.split(',')[1]);
+                const imgBytes = new Uint8Array(binStr.length);
+                for (let k = 0; k < binStr.length; k++) imgBytes[k] = binStr.charCodeAt(k);
+
+                offsets[pageId] = byteLen;
+                pushStr(`${pageId} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im${i} ${imgId} 0 R >> >> /Contents ${contId} 0 R >> endobj\n`);
+
+                offsets[imgId] = byteLen;
+                pushStr(`${imgId} 0 obj << /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >> stream\n`);
+                pushBytes(imgBytes);
+                pushStr('\nendstream endobj\n');
+
+                const streamStr = `q 595 0 0 842 0 0 cm /Im${i} Do Q`;
+                offsets[contId] = byteLen;
+                pushStr(`${contId} 0 obj << /Length ${streamStr.length} >> stream\n${streamStr}\nendstream endobj\n`);
+            });
+
+            const totalObjs = 2 + pages.length * 3;
+            const xrefStart = byteLen;
+            pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
+            for (let id = 1; id <= totalObjs; id++) {
+                pushStr(String(offsets[id]).padStart(10, '0') + ' 00000 n \n');
+            }
+            pushStr(`trailer << /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+            return new Blob(parts, { type: 'application/pdf' });
         }
 
         function printDirectFromPreview() {
             const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const isStandalone = Boolean(window.navigator.standalone) || window.matchMedia('(display-mode: standalone)').matches;
+            if (isIOS && isStandalone) {
+                showToast('📱 iPhone Ana Ekran modunda açılan menüden "Yazdır" seçebilirsiniz.');
+                shareOrOpenPrintDoc();
+                return;
+            }
             if (isIOS) {
                 const paperHtml = document.getElementById('printPreviewPaper')?.innerHTML || '';
                 document.getElementById('printContainer').innerHTML = paperHtml;
@@ -7809,10 +7963,7 @@ function editPersonelModal(prsId) {
                     window.removeEventListener('afterprint', restoreModal);
                 };
                 window.addEventListener('afterprint', restoreModal);
-                // iOS PWA requires window.print() synchronously inside the user click gesture
-                try {
-                    window.print();
-                } catch (e) {}
+                try { window.print(); } catch (e) {}
                 setTimeout(restoreModal, 1200);
                 return;
             }
@@ -7841,21 +7992,45 @@ function editPersonelModal(prsId) {
         }
 
         function downloadPrintablePdf() {
-            shareOrOpenPrintDoc();
+            const titleText = currentPrintTitle || 'AS_YAPI_BELGE';
+            const blob = generatePdfBlobFromPreview();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${titleText}_${todayStr()}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 3000);
+            showToast('📄 Tasarımlı PDF belgesi cihazınıza indirildi.');
         }
 
         function shareOrOpenPrintDoc() {
-            const fullHtml = buildStandalonePrintableHtml();
-            const htmlBlob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-            const url = URL.createObjectURL(htmlBlob);
-            const win = window.open(url, '_blank');
-            if (win) {
-                setTimeout(() => URL.revokeObjectURL(url), 10000);
-                showToast('📄 Tasarımlı belge açıldı. Paylaş / Yazdır menüsünden PDF olarak kaydedebilirsiniz.');
+            const titleText = currentPrintTitle || 'AS_YAPI_BELGE';
+            const fileName = `${titleText}_${todayStr()}.pdf`;
+            const blob = generatePdfBlobFromPreview();
+            const file = new File([blob], fileName, { type: 'application/pdf' });
+
+            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                navigator.share({
+                    title: titleText,
+                    files: [file]
+                }).catch(() => {});
                 return;
             }
-            URL.revokeObjectURL(url);
-            printDirectFromPreview();
+
+            const url = URL.createObjectURL(blob);
+            const win = window.open(url, '_blank');
+            if (!win) {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            showToast('📄 Tasarımlı PDF belgesi oluşturuldu.');
         }
 
         function printHareketDekont(kaynakTip, refId) {
