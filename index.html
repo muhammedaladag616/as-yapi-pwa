@@ -1667,14 +1667,30 @@
         const BG_STORAGE_KEY = 'AS_YAPI_BG_V1';
         let STORAGE_KEY = DEFAULT_STORAGE_KEY;
         let memoryFallback = {};
+        let dirtyMemoryKeys = new Set();
+
+        function freeLocalStorageBloat() {
+            try { localStorage.removeItem(BG_STORAGE_KEY); } catch (e) {}
+            try {
+                for (let i = localStorage.length - 1; i >= 0; i--) {
+                    const key = localStorage.key(i);
+                    if (key && key.startsWith(BG_STORAGE_KEY + '_')) {
+                        localStorage.removeItem(key);
+                    }
+                }
+            } catch (e) {}
+        }
 
         function storageGet(k) {
+            if (dirtyMemoryKeys.has(k) && memoryFallback[k] !== undefined) {
+                return memoryFallback[k];
+            }
             try {
                 const v = localStorage.getItem(k);
                 if (v !== null) return v;
             } catch (e) {}
             try {
-                if (k === DEFAULT_STORAGE_KEY && window.name && window.name.startsWith('ASYAPI:')) {
+                if (k === DEFAULT_STORAGE_KEY && STORAGE_KEY === DEFAULT_STORAGE_KEY && window.name && window.name.startsWith('ASYAPI:')) {
                     return window.name.slice(7);
                 }
             } catch (e) {}
@@ -1685,13 +1701,16 @@
             memoryFallback[k] = v;
             try {
                 localStorage.setItem(k, v);
+                dirtyMemoryKeys.delete(k);
             } catch (e) {
+                freeLocalStorageBloat();
                 try {
-                    localStorage.removeItem(BG_STORAGE_KEY);
                     localStorage.setItem(k, v);
+                    dirtyMemoryKeys.delete(k);
                 } catch (e2) {
+                    dirtyMemoryKeys.add(k);
                     if (typeof showToast === 'function') {
-                        showToast('⚠️ Tarayıcı depolama alanı doldu! Büyük arka plan görsellerini küçültün veya temizleyin.', true);
+                        showToast('⚠️ Tarayıcı depolama alanı doldu! Arka plan görsellerini küçültün veya temizleyin.', true);
                     }
                 }
             }
@@ -3230,6 +3249,11 @@ db = {
         }
 
         function attemptLogin() {
+            const cmpSelVal = document.getElementById('loginCompanySelect')?.value;
+            const curReg = getCompanyRegistry();
+            if (cmpSelVal && cmpSelVal !== curReg.activeId) {
+                switchActiveCompany(cmpSelVal, true);
+            }
             const uname = document.getElementById('loginUserSelect').value;
             const pw = document.getElementById('loginPasswordInput').value;
             const errBox = document.getElementById('loginErrorBox');
@@ -8253,6 +8277,7 @@ function editPersonelModal(prsId) {
         function switchActiveCompany(companyId, fromLogin = false) {
             clearTimeout(cloudSyncTimer);
             hasPendingCloudPush = false;
+            isCloudPulling = false;
             const reg = getCompanyRegistry();
             const target = reg.list.find(c => c.id === companyId);
             if (!target) return;
@@ -9773,7 +9798,37 @@ function editPersonelModal(prsId) {
             });
         }
 
+        async function shrinkLegacyStoredImages() {
+            freeLocalStorageBloat();
+            try {
+                const reg = getCompanyRegistry();
+                for (const c of reg.list) {
+                    const raw = localStorage.getItem(c.storageKey);
+                    if (!raw || raw.length < 400000) continue;
+                    const parsed = JSON.parse(raw);
+                    let changed = false;
+                    if (parsed?.uiPrefs?.customBgDataUrl && parsed.uiPrefs.customBgDataUrl.length > 250000) {
+                        parsed.uiPrefs.customBgDataUrl = await compressImageDataUrl(parsed.uiPrefs.customBgDataUrl, 1280, 0.70, false);
+                        changed = true;
+                    }
+                    if (parsed?.sirket?.customLogoDataUrl && parsed.sirket.customLogoDataUrl.length > 150000) {
+                        parsed.sirket.customLogoDataUrl = await compressImageDataUrl(parsed.sirket.customLogoDataUrl, 400, 0.80, true);
+                        changed = true;
+                    }
+                    if (changed) {
+                        storageSet(c.storageKey, JSON.stringify(parsed));
+                        if (c.storageKey === STORAGE_KEY) {
+                            db = loadDB();
+                            applyWorkspaceBg();
+                            refreshBrandUI();
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
+            shrinkLegacyStoredImages();
             applySavedToolbarOrder();
             initToolbarDragAndDrop();
             applyTopMenuState();
