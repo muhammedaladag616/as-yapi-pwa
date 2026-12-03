@@ -1562,7 +1562,6 @@
                 <span>🔐 KULLANICI GİRİŞİ</span>
                 <div style="display:flex; gap:4px; flex-wrap:wrap;">
                     <button type="button" class="win-btn win-btn-amber win-btn-sm" style="padding:2px 7px;" onclick="toggleLoginMode('cloud')">☁️ Buluttan Bağla</button>
-                    <button type="button" class="win-btn win-btn-sm" style="padding:2px 7px;" title="Yeni Şirket Oluşturma, İsim Düzenleme & Silme" onclick="toggleLoginMode('settings')">⚙️ Şirket Ayarları</button>
                 </div>
             </div>
             <div class="modal-body">
@@ -1587,23 +1586,6 @@
                         <a href="#" style="color:#2563eb;" onclick="resetAllStorage(event)">Sorun yaşarsanız önbelleği sıfırlayın</a>
                     </div>
                 </div>
-                <div id="loginNewCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
-                    <div style="font-weight:800; color:#1e3a8a; margin-bottom:8px;">🏢 Sıfırdan Yeni Şirket Oluştur</div>
-                    <div class="form-group" style="margin-bottom:6px;"><label>Yeni Şirket Kısa Adı *</label><input type="text" id="loginNewCmpKisaAd" class="win-input" placeholder="Örn: YILMAZ İNŞAAT"></div>
-                    <div class="form-group" style="margin-bottom:6px;"><label>Resmi Unvan</label><input type="text" id="loginNewCmpUnvan" class="win-input" placeholder="Örn: Yılmaz İnşaat Ltd. Şti."></div>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-                        <div class="form-group"><label>Çalışma Yılı</label><input type="text" id="loginNewCmpYil" class="win-input" value="2026"></div>
-                        <div class="form-group"><label>Yeni Şirket Admin Şifresi</label><input type="text" id="loginNewCmpPass" class="win-input" value="1234"></div>
-                    </div>
-                    <div class="form-group" style="margin-bottom:10px;">
-                        <label>🔐 Şirket Oluşturma Onay / Yetki Şifresi * (Varsayılan: 1234)</label>
-                        <input type="password" id="loginNewCmpMasterPass" class="win-input" autocomplete="new-password" placeholder="Yetki şifresini giriniz...">
-                    </div>
-                    <div style="display:flex; gap:8px;">
-                        <button type="button" class="win-btn win-btn-success" style="flex:1; justify-content:center;" onclick="createNewCompanyFromLogin()">✅ Oluştur ve Giriş Yap</button>
-                        <button type="button" class="win-btn" onclick="toggleLoginMode('main')">Geri</button>
-                    </div>
-                </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
                     <div style="font-weight:800; color:#1e3a8a; margin-bottom:6px;">☁️ Başka Cihazdaki Şirketi Buluttan Bağla</div>
                     <p style="font-size:11px; color:#475569; margin-bottom:8px;">Bilgisayarda oluşturup buluta gönderdiğiniz şirketin Firebase URL ve Kanal Anahtarını girin:</p>
@@ -1615,38 +1597,6 @@
                     <div style="display:flex; gap:8px;">
                         <button type="button" class="win-btn win-btn-primary" style="flex:1; justify-content:center;" onclick="connectCompanyFromCloud()">⬇️ Şirketi Buluttan Getir</button>
                         <button type="button" class="win-btn" onclick="toggleLoginMode('main')">Geri</button>
-                    </div>
-                </div>
-                <div id="loginCompanySettingsWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
-                        <div style="font-weight:800; color:#1e3a8a;">⚙️ ŞİRKET YÖNETİMİ &amp; AYARLARI</div>
-                        <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="toggleLoginMode('new')">➕ Yeni Şirket Oluştur</button>
-                    </div>
-                    <p style="font-size:11px; color:#475569; margin-bottom:8px;">Kayıtlı şirketin adını düzenlemek veya kaldırmak için şirket seçip yönetici yetki şifresini doğrulayın.</p>
-                    <div class="form-group" style="margin-bottom:8px;">
-                        <label>İşlem Yapılacak Şirket</label>
-                        <select id="loginSettingsCmpSelect" class="win-select" onchange="const opt=this.options[this.selectedIndex]; if(opt && document.getElementById('loginSettingsRenameInput')) document.getElementById('loginSettingsRenameInput').value = opt.textContent;"></select>
-                    </div>
-                    <div class="form-group" style="margin-bottom:8px;">
-                        <label>✏️ Yeni Şirket İsmi (Düzenlemek için)</label>
-                        <input type="text" id="loginSettingsRenameInput" class="win-input" placeholder="Yeni şirket adını yazınız...">
-                    </div>
-                    <div class="form-group" style="margin-bottom:10px;">
-                        <label>🔐 Yönetici Onay / Yetki Şifresi * (Varsayılan: 1234)</label>
-                        <input type="password" id="loginSettingsMasterPass" class="win-input" autocomplete="new-password" placeholder="Yetki şifresini giriniz...">
-                    </div>
-                    <div id="loginSettingsErr" style="color:#b91c1c; font-weight:700; font-size:11px; margin-bottom:6px; display:none;"></div>
-                    <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
-                        <button type="button" class="win-btn win-btn-primary" style="flex:1; justify-content:center;" onclick="renameCompanyFromLoginSettings()">✏️ İsmi Güncelle</button>
-                        <button type="button" class="win-btn win-btn-danger" style="flex:1; justify-content:center;" onclick="deleteCompanyFromSettingsLogin()">🗑️ Şirketi Sil</button>
-                        <button type="button" class="win-btn" onclick="toggleLoginMode('main')">Geri</button>
-                    </div>
-                    <div style="border-top:1px dashed #cbd5e1; padding-top:8px;">
-                        <div style="font-weight:700; color:#1e3a8a; font-size:11px; margin-bottom:5px;">☁️ Ortak Bulut Bağlantısı (Tüm Şirketleri & Şifreleri Eşitle)</div>
-                        <div style="display:flex; gap:6px;">
-                            <input type="text" id="loginSettingsGlobalUrl" class="win-input" placeholder="Firebase URL yapıştırın...">
-                            <button type="button" class="win-btn win-btn-primary win-btn-sm" style="white-space:nowrap;" onclick="syncGlobalUrlFromLogin()">☁️ Eşitle</button>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -1702,7 +1652,14 @@
         const THEME_STORAGE_KEY = 'AS_YAPI_THEME_V1';
         const MASTER_PASS_KEY = 'AS_YAPI_MASTER_PASS_V1';
         function getMasterCompanyPass() {
-            return storageGet(MASTER_PASS_KEY) || '1234';
+            const saved = storageGet(MASTER_PASS_KEY);
+            if (saved && saved !== '1234') return saved;
+            try {
+                if (typeof db !== 'undefined' && db && db.sirket && db.sirket.masterPass && db.sirket.masterPass !== '1234') {
+                    return db.sirket.masterPass;
+                }
+            } catch (e) {}
+            return saved || '1234';
         }
         function setMasterCompanyPass(pw) {
             storageSet(MASTER_PASS_KEY, String(pw || '1234'));
@@ -1728,9 +1685,18 @@
             memoryFallback[k] = v;
             try {
                 localStorage.setItem(k, v);
-            } catch (e) {}
+            } catch (e) {
+                try {
+                    localStorage.removeItem(BG_STORAGE_KEY);
+                    localStorage.setItem(k, v);
+                } catch (e2) {
+                    if (typeof showToast === 'function') {
+                        showToast('⚠️ Tarayıcı depolama alanı doldu! Büyük arka plan görsellerini küçültün veya temizleyin.', true);
+                    }
+                }
+            }
             try {
-                if (k === STORAGE_KEY) window.name = 'ASYAPI:' + v;
+                if (k === DEFAULT_STORAGE_KEY && STORAGE_KEY === DEFAULT_STORAGE_KEY) window.name = 'ASYAPI:' + v;
             } catch (e) {}
         }
 
@@ -1886,10 +1852,32 @@
             setTimeout(() => document.getElementById('fpModalDesc')?.focus(), 50);
         }
 
+        function compressImageDataUrl(dataUrl, maxDim = 1440, quality = 0.75, asPng = false) {
+            return new Promise((resolve) => {
+                try {
+                    const img = new Image();
+                    img.onload = function() {
+                        let w = img.width, h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                            else { w = Math.round(w * maxDim / h); h = maxDim; }
+                        }
+                        const cv = document.createElement('canvas');
+                        cv.width = w; cv.height = h;
+                        const ctx = cv.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(cv.toDataURL(asPng ? 'image/png' : 'image/jpeg', quality));
+                    };
+                    img.onerror = () => resolve(dataUrl);
+                    img.src = dataUrl;
+                } catch (e) { resolve(dataUrl); }
+            });
+        }
+
         function applyWorkspaceBg() {
             const ws = document.getElementById('workspace');
             if (!ws) return;
-            const bgUrl = (db && db.uiPrefs && db.uiPrefs.customBgDataUrl) || storageGet(BG_STORAGE_KEY) || '';
+            const bgUrl = (db && db.uiPrefs && db.uiPrefs.customBgDataUrl) || storageGet(BG_STORAGE_KEY + '_' + STORAGE_KEY) || '';
             if (bgUrl) {
                 ws.style.backgroundImage = `url("${bgUrl}")`;
                 ws.style.backgroundSize = 'cover';
@@ -1909,14 +1897,14 @@
             const file = event.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = function(e) {
-                const dataUrl = e.target.result;
+            reader.onload = async function(e) {
+                const compressed = await compressImageDataUrl(e.target.result, 1280, 0.72, false);
+                try { localStorage.removeItem(BG_STORAGE_KEY); } catch (err) {}
                 if (!db.uiPrefs) db.uiPrefs = {};
-                db.uiPrefs.customBgDataUrl = dataUrl;
-                storageSet(BG_STORAGE_KEY, dataUrl);
+                db.uiPrefs.customBgDataUrl = compressed;
                 saveDB();
                 applyWorkspaceBg();
-                showToast('🖼️ Arka plan görseli başarıyla uygulandı.');
+                showToast('🖼️ Arka plan görseli optimize edilerek uygulandı.');
                 openModule('ayarlar', 'sirket');
             };
             reader.readAsDataURL(file);
@@ -1924,8 +1912,9 @@
 
         function clearCustomBg() {
             if (db.uiPrefs) db.uiPrefs.customBgDataUrl = '';
-            try { localStorage.removeItem(BG_STORAGE_KEY); } catch (e) {}
+            try { localStorage.removeItem(BG_STORAGE_KEY); localStorage.removeItem(BG_STORAGE_KEY + '_' + STORAGE_KEY); } catch (e) {}
             delete memoryFallback[BG_STORAGE_KEY];
+            delete memoryFallback[BG_STORAGE_KEY + '_' + STORAGE_KEY];
             saveDB();
             applyWorkspaceBg();
             showToast('ℹ️ Özel arka plan kaldırıldı, tema arka planına dönüldü.');
@@ -2738,7 +2727,8 @@
         }
 
         async function pullFromCloud(silent = true, forceOverwrite = false) {
-            const cfg = getCloudConfig();
+            const targetStorageKey = STORAGE_KEY;
+            const cfg = getCloudConfig(targetStorageKey);
             if (!cfg.enabled || !cfg.dbUrl || isCloudPulling) return false;
             if (!forceOverwrite && (isCloudPushing || hasPendingCloudPush)) return false;
             const url = buildCloudEndpoint(cfg);
@@ -2747,8 +2737,10 @@
             try {
                 updateCloudBadge('Buluttan Alınıyor...');
                 const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+                if (STORAGE_KEY !== targetStorageKey) { isCloudPulling = false; return false; }
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 const remoteData = await res.json();
+                if (STORAGE_KEY !== targetStorageKey) { isCloudPulling = false; return false; }
                 if (!remoteData || typeof remoteData !== 'object' || !remoteData.sirket) {
                     if (!silent) showToast('ℹ️ Bulutta henüz kayıtlı veri yok.');
                     updateCloudBadge('Bulut Boş (Hazır)');
@@ -2890,14 +2882,10 @@ db = {
         // ============================================================
         function toggleLoginMode(mode = 'main') {
             const mainWrap = document.getElementById('loginMainFormWrap');
-            const newWrap = document.getElementById('loginNewCompanyWrap');
             const cldWrap = document.getElementById('loginCloudCompanyWrap');
-            const setWrap = document.getElementById('loginCompanySettingsWrap');
-            if (!mainWrap || !newWrap || !cldWrap || !setWrap) return;
+            if (!mainWrap || !cldWrap) return;
             mainWrap.style.display = (mode === 'main') ? 'block' : 'none';
-            newWrap.style.display = (mode === 'new') ? 'block' : 'none';
             cldWrap.style.display = (mode === 'cloud') ? 'block' : 'none';
-            setWrap.style.display = (mode === 'settings') ? 'block' : 'none';
             if (mode === 'new') setTimeout(() => document.getElementById('loginNewCmpKisaAd')?.focus(), 40);
             if (mode === 'cloud') {
                 const curCfg = getCloudConfig();
@@ -3210,9 +3198,9 @@ db = {
             }
             const sel = document.getElementById('loginUserSelect');
             if (sel) {
-                const prevUser = sel.value;
-                sel.innerHTML = db.kullanicilar.map(u => `<option value="${escHtml(u.username)}">${escHtml(u.adSoyad)} (${escHtml(u.username)} - ${escHtml(u.rol)})</option>`).join('');
-                if (prevUser && db.kullanicilar.some(u => u.username === prevUser)) sel.value = prevUser;
+                const users = Array.isArray(db.kullanicilar) ? db.kullanicilar : [];
+                sel.innerHTML = users.map(u => `<option value="${escHtml(u.username)}">${escHtml(u.adSoyad)} (${escHtml(u.username)} - ${escHtml(u.rol)})</option>`).join('');
+                if (users.length) sel.selectedIndex = 0;
             }
         }
 
@@ -7762,13 +7750,14 @@ function editPersonelModal(prsId) {
                 const curTheme = (db.uiPrefs && db.uiPrefs.theme) || storageGet(THEME_STORAGE_KEY + '_' + STORAGE_KEY) || 'xp-classic';
                 body = `
                     <div class="panel-box" style="border-left:4px solid #2563eb; background:#eff6ff;">
-                        <div class="panel-title"><span>🏢 ÇOKLU ŞİRKET YÖNETİMİ (YENİ ŞİRKET EKLE / ŞİRKET DEĞİŞTİR)</span></div>
+                        <div class="panel-title"><span>🏢 ÇOKLU ŞİRKET YÖNETİMİ (YENİ ŞİRKET EKLE / DÜZENLE / ŞİRKET DEĞİŞTİR)</span></div>
                         <div class="form-grid" style="margin-bottom:10px;">
                             <div class="form-group">
                                 <label>Aktif Şirket Seçimi (${cmpReg.list.length} Şirket Kayıtlı)</label>
                                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                     <select id="settingsCompanySelect" class="win-select" style="flex:1; min-width:160px;">${cmpOpts}</select>
                                     <button type="button" class="win-btn win-btn-primary" style="white-space:nowrap;" onclick="switchActiveCompany(document.getElementById('settingsCompanySelect').value, false)">🔄 Şirkete Geç</button>
+                                    ${currentUser && currentUser.rol === 'Yönetici' ? `<button type="button" class="win-btn win-btn-sm" style="white-space:nowrap;" onclick="renameCompanyFromSettings()">✏️ Adını Değiştir</button>` : ''}
                                     ${currentUser && currentUser.rol === 'Yönetici' && cmpReg.list.length > 1 ? `<button type="button" class="win-btn win-btn-danger" style="white-space:nowrap;" onclick="deleteCompanyFromSettings()">🗑️ Şirketi Sil</button>` : ''}
                                 </div>
                             </div>
@@ -7784,16 +7773,25 @@ function editPersonelModal(prsId) {
                             </div>
                         </div>
                         ${currentUser && currentUser.rol === 'Yönetici' ? `
-                        <div style="border-top:1px dashed #93c5fd; padding-top:8px; margin-top:6px;">
-                            <div style="font-weight:700; color:#1e3a8a; margin-bottom:6px;">🔐 Şirket Oluşturma / Ekleme Yetki Şifresini Değiştir</div>
+                        <div style="border-top:1px dashed #93c5fd; padding-top:8px; margin-top:6px; margin-bottom:8px;">
+                            <div style="font-weight:700; color:#1e3a8a; margin-bottom:6px;">➕ Sıfırdan Yeni Şirket Oluştur</div>
                             <div class="form-grid">
-                                <div class="form-group"><label>Mevcut Yetki Şifresi</label><input type="password" id="setMasterOldPass" class="win-input" placeholder="Varsayılan: 1234"></div>
+                                <div class="form-group"><label>Yeni Şirket Kısa Adı *</label><input type="text" id="newCmpKisaAd" class="win-input" placeholder="Örn: YILMAZ İNŞAAT"></div>
+                                <div class="form-group"><label>Resmi Unvan</label><input type="text" id="newCmpUnvan" class="win-input" placeholder="Örn: Yılmaz İnşaat Ltd. Şti."></div>
+                                <div class="form-group"><label>Çalışma Yılı</label><input type="text" id="newCmpYil" class="win-input" value="2026"></div>
+                                <div class="form-group"><label>Admin Giriş Şifresi</label><input type="text" id="newCmpPass" class="win-input" value="1234"></div>
+                                <div class="form-group" style="display:flex; align-items:flex-end;"><button type="button" class="win-btn win-btn-success" onclick="createNewCompany()">✅ Yeni Şirketi Oluştur ve Geç</button></div>
+                            </div>
+                        </div>
+                        <div style="border-top:1px dashed #93c5fd; padding-top:8px; margin-top:6px;">
+                            <div style="font-weight:700; color:#1e3a8a; margin-bottom:6px;">🔐 Buluttan Şirket Bağlama Yetki Şifresini Değiştir</div>
+                            <div class="form-grid">
+                                <div class="form-group"><label>Mevcut Yetki Şifresi</label><input type="password" id="setMasterOldPass" class="win-input" placeholder="Mevcut şifreyi giriniz"></div>
                                 <div class="form-group"><label>Yeni Yetki Şifresi *</label><input type="password" id="setMasterNewPass" class="win-input" placeholder="Yeni şifre giriniz"></div>
-                                <div class="form-group"><button type="button" class="win-btn win-btn-primary" onclick="changeMasterCompanyPass()">🔑 Yetki Şifresini Güncelle</button></div>
+                                <div class="form-group" style="display:flex; align-items:flex-end;"><button type="button" class="win-btn win-btn-primary" onclick="changeMasterCompanyPass()">🔑 Yetki Şifresini Güncelle</button></div>
                             </div>
                         </div>
                         ` : ''}
-                        <div style="font-size:11px; color:#475569; margin-top:6px;">ℹ️ Yeni şirket oluşturmak için giriş ekranındaki <strong>"➕ Yeni Şirket"</strong> butonunu kullanabilirsiniz.</div>
                     </div>
                     <div class="panel-box">
                         <div class="panel-title"><span>🏢 FİRMA / ŞİRKET KURUMSAL BİLGİLERİ VE ÖZEL LOGO</span></div>
@@ -7816,7 +7814,7 @@ function editPersonelModal(prsId) {
                         </div>
                         <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:#f8fafc; padding:10px; border:1px solid #cbd5e1; margin-bottom:10px;">
                             <div style="width:64px; height:44px; border:1px solid #94a3b8; border-radius:4px; overflow:hidden; display:flex; align-items:center; justify-content:center; background:#0c7894; color:#fff; font-size:10px;">
-                                ${(db.uiPrefs?.customBgDataUrl || storageGet(BG_STORAGE_KEY)) ? `<img src="${db.uiPrefs?.customBgDataUrl || storageGet(BG_STORAGE_KEY)}" style="width:100%; height:100%; object-fit:cover;">` : 'Tema'}
+                                ${(db.uiPrefs?.customBgDataUrl || storageGet(BG_STORAGE_KEY + '_' + STORAGE_KEY)) ? `<img src="${db.uiPrefs?.customBgDataUrl || storageGet(BG_STORAGE_KEY + '_' + STORAGE_KEY)}" style="width:100%; height:100%; object-fit:cover;">` : 'Tema'}
                             </div>
                             <div>
                                 <div style="font-weight:700; color:#1e3a8a; margin-bottom:4px;">🖼️ Çalışma Alanı Arka Plan Fotoğrafı / Görseli Ekle</div>
@@ -8253,6 +8251,8 @@ function editPersonelModal(prsId) {
         }
 
         function switchActiveCompany(companyId, fromLogin = false) {
+            clearTimeout(cloudSyncTimer);
+            hasPendingCloudPush = false;
             const reg = getCompanyRegistry();
             const target = reg.list.find(c => c.id === companyId);
             if (!target) return;
@@ -8282,6 +8282,44 @@ function editPersonelModal(prsId) {
                 showToast(`🏢 "${target.ad}" şirketine geçildi. Lütfen giriş yapın.`);
                 lockScreen();
             }
+        }
+
+        function renameCompanyFromSettings() {
+            if (!currentUser || currentUser.rol !== 'Yönetici') return showToast('⛔ Sadece Sistem Yöneticisi şirket adını değiştirebilir!', true);
+            const cmpId = document.getElementById('settingsCompanySelect')?.value;
+            const reg = getCompanyRegistry();
+            const target = reg.list.find(c => c.id === cmpId);
+            if (!target) return;
+            openEditModal(
+                '✏️ Şirket Adını Düzenle',
+                `<div class="form-group"><label>Yeni Şirket Kısa Adı *</label><input type="text" id="edCmpRenameVal" class="win-input" value="${escHtml(target.ad)}"></div>`,
+                function() {
+                    const newName = document.getElementById('edCmpRenameVal')?.value.trim();
+                    if (!newName) return showToast('⚠️ Lütfen yeni şirket adını giriniz!', true);
+                    target.ad = newName;
+                    saveCompanyRegistry(reg);
+                    try {
+                        const raw = storageGet(target.storageKey);
+                        if (raw) {
+                            const parsed = JSON.parse(raw);
+                            if (parsed && parsed.sirket) {
+                                parsed.sirket.kisaAd = newName;
+                                parsed._updatedAt = Date.now();
+                                storageSet(target.storageKey, JSON.stringify(parsed));
+                            }
+                        }
+                    } catch (e) {}
+                    if (reg.activeId === cmpId && db && db.sirket) {
+                        db.sirket.kisaAd = newName;
+                        saveDB();
+                        refreshBrandUI();
+                    }
+                    pushGlobalMetaToCloud();
+                    closeEditModal();
+                    showToast(`✅ Şirket adı "${newName}" olarak güncellendi.`);
+                    openModule('ayarlar', 'sirket');
+                }
+            );
         }
 
         function createNewCompany() {
