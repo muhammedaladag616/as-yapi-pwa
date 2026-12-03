@@ -8326,13 +8326,17 @@ function editPersonelModal(prsId) {
             const file = ev.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = function(e) {
-                db.sirket.customLogoDataUrl = e.target.result;
+            reader.onload = async function(e) {
+                let dataUrl = e.target.result;
+                if (!String(file.type || '').includes('svg') && dataUrl.length > 100000) {
+                    dataUrl = await compressImageDataUrl(dataUrl, 400, 0.85, true);
+                }
+                db.sirket.customLogoDataUrl = dataUrl;
                 saveDB();
                 refreshBrandUI();
                 const prev = document.getElementById('settingsLogoPreview');
                 if (prev) prev.innerHTML = getLogoHtml(48);
-                showToast('✅ Özel şirket logosu yüklendi.');
+                showToast('✅ Özel şirket logosu optimize edilerek yüklendi.');
             };
             reader.readAsDataURL(file);
         }
