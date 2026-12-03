@@ -1572,7 +1572,10 @@
                         <select id="loginCompanySelect" class="win-select" onchange="switchActiveCompany(this.value, true)"></select>
                     </div>
                     <div class="form-group" style="margin-bottom:8px;">
-                        <label>Kullanıcı Seçiniz</label>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+                            <label style="margin:0;">Kullanıcı Seçiniz</label>
+                            <button type="button" class="win-btn win-btn-sm" style="padding:1px 6px; font-size:10px;" onclick="forceRefreshLoginCompanyData()" title="Seçili şirketin kullanıcılarını buluttan tazele">🔄 Yenile</button>
+                        </div>
                         <select id="loginUserSelect" class="win-select"></select>
                     </div>
                     <div class="form-group" style="margin-bottom:10px;">
@@ -2194,7 +2197,7 @@
             storageSet(STORAGE_KEY, serialized);
             updateApprovalBadge();
             if (localTabChannel) {
-                try { localTabChannel.postMessage({ type: 'DB_UPDATED', payload: serialized }); } catch (e) {}
+                try { localTabChannel.postMessage({ type: 'DB_UPDATED', storageKey: STORAGE_KEY, payload: serialized }); } catch (e) {}
             }
             const cfg = getCloudConfig();
             if (cfg.enabled && cfg.dbUrl) {
@@ -2468,7 +2471,7 @@
 
         if (localTabChannel) {
             localTabChannel.onmessage = function(ev) {
-                if (ev.data && ev.data.type === 'DB_UPDATED' && ev.data.payload) {
+                if (ev.data && ev.data.type === 'DB_UPDATED' && ev.data.payload && ev.data.storageKey === STORAGE_KEY) {
                     try {
                         db = JSON.parse(ev.data.payload);
                         refreshBrandUI();
@@ -2480,18 +2483,20 @@
             };
         }
 
-        function getCloudConfig() {
-            const key = (STORAGE_KEY === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + STORAGE_KEY);
+        function getCloudConfig(targetKey = STORAGE_KEY) {
+            const sKey = targetKey || STORAGE_KEY;
+            const key = (sKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + sKey);
             try {
                 const raw = localStorage.getItem(key);
                 if (raw) return JSON.parse(raw);
             } catch (e) {}
-            const defSyncKey = (STORAGE_KEY === DEFAULT_STORAGE_KEY) ? 'ASYAPI-2026-MERKEZ' : ('ASYAPI-' + STORAGE_KEY.replace(/[^a-zA-Z0-9]/g, '').slice(-8));
+            const defSyncKey = (sKey === DEFAULT_STORAGE_KEY) ? 'ASYAPI-2026-MERKEZ' : ('ASYAPI-' + sKey.replace(/[^a-zA-Z0-9]/g, '').slice(-8));
             return { enabled: false, dbUrl: '', syncKey: defSyncKey, secret: '', lastSync: '' };
         }
 
-        function saveCloudConfig(cfg) {
-            const key = (STORAGE_KEY === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + STORAGE_KEY);
+        function saveCloudConfig(cfg, targetKey = STORAGE_KEY) {
+            const sKey = targetKey || STORAGE_KEY;
+            const key = (sKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + sKey);
             try { localStorage.setItem(key, JSON.stringify(cfg)); } catch (e) {}
             if (cfg && cfg.dbUrl) saveGlobalCloudBase(cfg.dbUrl, cfg.secret || '');
             updateCloudBadge();
@@ -3207,19 +3212,38 @@ db = {
 
         function refreshLoginDropdowns() {
             const reg = getCompanyRegistry();
+            const activeCmp = reg.list.find(c => c.id === reg.activeId) || reg.list[0];
+            if (activeCmp && STORAGE_KEY !== activeCmp.storageKey) {
+                STORAGE_KEY = activeCmp.storageKey;
+                db = loadDB();
+            }
             const cmpSel = document.getElementById('loginCompanySelect');
             if (cmpSel) {
                 cmpSel.innerHTML = reg.list.map(c => `<option value="${escHtml(c.id)}" ${c.id === reg.activeId ? 'selected' : ''}>${escHtml(c.ad)}</option>`).join('');
             }
             const logoArea = document.getElementById('loginLogoArea');
             if (logoArea) {
-                logoArea.innerHTML = getLogoHtml(54) + `<div style="font-weight:800; color:#1e3a8a; margin-top:4px;">${escHtml(db.sirket.kisaAd)}</div>`;
+                logoArea.innerHTML = getLogoHtml(54) + `<div style="font-weight:800; color:#1e3a8a; margin-top:4px;">${escHtml((db && db.sirket && db.sirket.kisaAd) || (activeCmp ? activeCmp.ad : ''))}</div>`;
             }
             const sel = document.getElementById('loginUserSelect');
             if (sel) {
-                const users = Array.isArray(db.kullanicilar) ? db.kullanicilar : [];
+                const users = (db && Array.isArray(db.kullanicilar)) ? db.kullanicilar : [];
                 sel.innerHTML = users.map(u => `<option value="${escHtml(u.username)}">${escHtml(u.adSoyad)} (${escHtml(u.username)} - ${escHtml(u.rol)})</option>`).join('');
                 if (users.length) sel.selectedIndex = 0;
+            }
+        }
+
+        async function forceRefreshLoginCompanyData() {
+            const cmpId = document.getElementById('loginCompanySelect')?.value;
+            if (cmpId) switchActiveCompany(cmpId, true);
+            const cfg = getCloudConfig(STORAGE_KEY);
+            if (cfg.enabled && cfg.dbUrl) {
+                isCloudPulling = false;
+                await pullFromCloud(false, true);
+                refreshLoginDropdowns();
+            } else {
+                refreshLoginDropdowns();
+                showToast('ℹ️ Seçili şirket yerel modda, kullanıcı listesi yenilendi.');
             }
         }
 
@@ -8299,9 +8323,11 @@ function editPersonelModal(prsId) {
             updateApprovalBadge();
             if (fromLogin) {
                 refreshLoginDropdowns();
-                const cfg = getCloudConfig();
+                const cfg = getCloudConfig(target.storageKey);
                 if (cfg.enabled && cfg.dbUrl) {
-                    pullFromCloud(true, false).then(() => refreshLoginDropdowns());
+                    pullFromCloud(true, Boolean(db._isDefaultSample)).then(() => {
+                        if (STORAGE_KEY === target.storageKey) refreshLoginDropdowns();
+                    });
                 }
             } else {
                 showToast(`🏢 "${target.ad}" şirketine geçildi. Lütfen giriş yapın.`);
