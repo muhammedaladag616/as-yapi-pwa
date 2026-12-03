@@ -3148,7 +3148,8 @@ db = {
                 'Sistemden Çıkış / Kapatma Onayı',
                 'Tüm verileriniz kaydedilip sistem oturumu güvenli şekilde kapatılsın mı?',
                 function() {
-                    const shouldBackup = Boolean(db && db.autoBackupOnExit && currentUser);
+                    const isMobileBrowser = !window.electronAPI && (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 768);
+                    const shouldBackup = Boolean(db && db.autoBackupOnExit && currentUser && !isMobileBrowser);
                     if (db) {
                         saveDB();
                         if (shouldBackup) {
