@@ -17,7 +17,7 @@
             box-sizing: border-box;
             margin: 0;
             padding: 0;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-family: 'Segoe UI', 'Segoe UI Emoji', 'Segoe UI Symbol', Tahoma, Geneva, Verdana, sans-serif;
             font-size: 12px;
         }
         html, body {
@@ -1139,13 +1139,34 @@
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                gap: 10px;
+                flex-wrap: wrap;
+                gap: 8px;
                 padding: 5px 0;
                 border: none;
                 border-bottom: 1px dashed #e2e8f0;
                 text-align: right !important;
                 word-break: break-word;
             }
+            table.win-table.mob-card-table td input.win-input,
+            table.win-table.mob-card-table td select.win-select {
+                max-width: 62%;
+                min-width: 0;
+                flex: 1 1 auto;
+            }
+            html, body, #workspace, .win-window, .win-body, .panel-box {
+                max-width: 100% !important;
+                overflow-x: hidden !important;
+            }
+            .table-wrap {
+                max-width: 100% !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+            }
+            .tab-bar, .panel-title, .filter-summary-strip, .sub-card-hdr {
+                flex-wrap: wrap !important;
+                gap: 6px !important;
+            }
+            .win-tab { font-size: 11px; padding: 6px 8px; }
             table.win-table.mob-card-table td:last-child {
                 border-bottom: none;
                 justify-content: flex-end;
@@ -1413,42 +1434,42 @@
         </div>
     </header>
 
-    <!-- 3. HIZLI ERİŞİM ARAÇ ÇUBUĞU -->
-    <section id="iconToolbar">
-        <button type="button" class="tool-btn" data-mod="cari" data-sub="liste" onclick="openModule('cari', 'liste')">
+    <!-- 3. HIZLI ERİŞİM ARAÇ ÇUBUĞU (Sürükle-Bırak Sıralanabilir) -->
+    <section id="iconToolbar" title="İkonları sürükleyip bırakarak sırasını değiştirebilirsiniz">
+        <button type="button" class="tool-btn" data-tool-key="cari:liste" data-mod="cari" data-sub="liste" onclick="openModule('cari', 'liste')">
             <span class="tool-icon">👥</span><span>Cari Hesaplar</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="kasa" data-sub="tahsilat_nakit" onclick="openModule('kasa', 'tahsilat_nakit')">
+        <button type="button" class="tool-btn" data-tool-key="kasa:tahsilat_nakit" data-mod="kasa" data-sub="tahsilat_nakit" onclick="openModule('kasa', 'tahsilat_nakit')">
             <span class="tool-icon">💵</span><span>Nakit Tahsilat</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="kasa" data-sub="tahsilat_kart" onclick="openModule('kasa', 'tahsilat_kart')">
+        <button type="button" class="tool-btn" data-tool-key="kasa:tahsilat_kart" data-mod="kasa" data-sub="tahsilat_kart" onclick="openModule('kasa', 'tahsilat_kart')">
             <span class="tool-icon">💳</span><span>Kredi Kartı</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="kasa" data-sub="tahsilat_cek" onclick="openModule('kasa', 'tahsilat_cek')">
+        <button type="button" class="tool-btn" data-tool-key="kasa:tahsilat_cek" data-mod="kasa" data-sub="tahsilat_cek" onclick="openModule('kasa', 'tahsilat_cek')">
             <span class="tool-icon">🧾</span><span>Çek Tahsilatı</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="kasa" data-sub="odeme" onclick="openModule('kasa', 'odeme')">
+        <button type="button" class="tool-btn" data-tool-key="kasa:odeme" data-mod="kasa" data-sub="odeme" onclick="openModule('kasa', 'odeme')">
             <span class="tool-icon">📤</span><span>Ödeme Gir</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="stok" data-sub="kartlar" onclick="openModule('stok', 'kartlar')">
+        <button type="button" class="tool-btn" data-tool-key="stok:kartlar" data-mod="stok" data-sub="kartlar" onclick="openModule('stok', 'kartlar')">
             <span class="tool-icon">📦</span><span>Stok & Ekstre</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="proje" data-sub="ozet" onclick="openModule('proje', 'ozet')">
+        <button type="button" class="tool-btn" data-tool-key="proje:ozet" data-mod="proje" data-sub="ozet" onclick="openModule('proje', 'ozet')">
             <span class="tool-icon">🏗️</span><span>Projeler / Şantiye</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="teklif" data-sub="teklif_form" onclick="openModule('teklif', 'teklif_form')">
+        <button type="button" class="tool-btn" data-tool-key="teklif:teklif_form" data-mod="teklif" data-sub="teklif_form" onclick="openModule('teklif', 'teklif_form')">
             <span class="tool-icon">📝</span><span>Teklif / Sözleşme</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="taksit" data-sub="" onclick="openModule('taksit')">
+        <button type="button" class="tool-btn" data-tool-key="taksit:" data-mod="taksit" data-sub="" onclick="openModule('taksit')">
             <span class="tool-icon">🗓️</span><span>Taksit Takip</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="vadeli" data-sub="" onclick="openModule('vadeli')">
+        <button type="button" class="tool-btn" data-tool-key="vadeli:" data-mod="vadeli" data-sub="" onclick="openModule('vadeli')">
             <span class="tool-icon">📑</span><span>Vadeli İşlemler</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="kasa" data-sub="rapor" onclick="openModule('kasa', 'rapor')">
+        <button type="button" class="tool-btn" data-tool-key="kasa:rapor" data-mod="kasa" data-sub="rapor" onclick="openModule('kasa', 'rapor')">
             <span class="tool-icon">💰</span><span>Kasa Raporu</span>
         </button>
-        <button type="button" class="tool-btn" data-mod="personel" data-sub="puantaj" onclick="openModule('personel', 'puantaj')">
+        <button type="button" class="tool-btn" data-tool-key="personel:puantaj" data-mod="personel" data-sub="puantaj" onclick="openModule('personel', 'puantaj')">
             <span class="tool-icon">👷</span><span>Puantaj / Maaş</span>
         </button>
     </section>
@@ -1518,7 +1539,7 @@
     <div id="printPreviewModal" class="modal-overlay" style="display:none; z-index:22000;">
         <div class="modal-card">
             <div class="modal-header">
-                <span>🖨️ YAZDIRMA & PDF BELGE ÖNİZLEME EKRANI</span>
+                <span>🖨️ YAZDIRMA &amp; PDF BELGE ÖNİZLEME EKRANI</span>
                 <div style="display:flex; gap:6px; align-items:center;">
                     <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="printDirectFromPreview()">🖨️ Yazdır</button>
                     <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="shareOrOpenPrintDoc()">📤 Paylaş / PDF Kaydet</button>
@@ -1540,9 +1561,8 @@
             <div class="modal-header" style="flex-wrap:wrap; gap:6px;">
                 <span>🔐 KULLANICI GİRİŞİ</span>
                 <div style="display:flex; gap:4px; flex-wrap:wrap;">
-                    <button type="button" class="win-btn win-btn-sm" style="padding:2px 7px;" onclick="toggleLoginMode('new')">➕ Yeni Şirket</button>
                     <button type="button" class="win-btn win-btn-amber win-btn-sm" style="padding:2px 7px;" onclick="toggleLoginMode('cloud')">☁️ Buluttan Bağla</button>
-                    <button type="button" class="win-btn win-btn-sm" style="padding:2px 7px;" title="Kayıtlı Şirket Yönetimi & Silme" onclick="toggleLoginMode('settings')">⚙️ Şirket Ayarları</button>
+                    <button type="button" class="win-btn win-btn-sm" style="padding:2px 7px;" title="Yeni Şirket Oluşturma, İsim Düzenleme & Silme" onclick="toggleLoginMode('settings')">⚙️ Şirket Ayarları</button>
                 </div>
             </div>
             <div class="modal-body">
@@ -1598,19 +1618,27 @@
                     </div>
                 </div>
                 <div id="loginCompanySettingsWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
-                    <div style="font-weight:800; color:#1e3a8a; margin-bottom:6px;">⚙️ KAYITLI ŞİRKET YÖNETİMİ & AYARLARI</div>
-                    <p style="font-size:11px; color:#475569; margin-bottom:8px;">Kayıtlı şirketlerden birini kaldırmak için şirket seçip yönetici yetki şifresini doğrulayın.</p>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+                        <div style="font-weight:800; color:#1e3a8a;">⚙️ ŞİRKET YÖNETİMİ &amp; AYARLARI</div>
+                        <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="toggleLoginMode('new')">➕ Yeni Şirket Oluştur</button>
+                    </div>
+                    <p style="font-size:11px; color:#475569; margin-bottom:8px;">Kayıtlı şirketin adını düzenlemek veya kaldırmak için şirket seçip yönetici yetki şifresini doğrulayın.</p>
                     <div class="form-group" style="margin-bottom:8px;">
                         <label>İşlem Yapılacak Şirket</label>
-                        <select id="loginSettingsCmpSelect" class="win-select"></select>
+                        <select id="loginSettingsCmpSelect" class="win-select" onchange="const opt=this.options[this.selectedIndex]; if(opt && document.getElementById('loginSettingsRenameInput')) document.getElementById('loginSettingsRenameInput').value = opt.textContent;"></select>
+                    </div>
+                    <div class="form-group" style="margin-bottom:8px;">
+                        <label>✏️ Yeni Şirket İsmi (Düzenlemek için)</label>
+                        <input type="text" id="loginSettingsRenameInput" class="win-input" placeholder="Yeni şirket adını yazınız...">
                     </div>
                     <div class="form-group" style="margin-bottom:10px;">
                         <label>🔐 Yönetici Onay / Yetki Şifresi * (Varsayılan: 1234)</label>
                         <input type="password" id="loginSettingsMasterPass" class="win-input" autocomplete="new-password" placeholder="Yetki şifresini giriniz...">
                     </div>
                     <div id="loginSettingsErr" style="color:#b91c1c; font-weight:700; font-size:11px; margin-bottom:6px; display:none;"></div>
-                    <div style="display:flex; gap:8px; margin-bottom:10px;">
-                        <button type="button" class="win-btn win-btn-danger" style="flex:1; justify-content:center;" onclick="deleteCompanyFromSettingsLogin()">🗑️ Seçili Şirketi Sil</button>
+                    <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
+                        <button type="button" class="win-btn win-btn-primary" style="flex:1; justify-content:center;" onclick="renameCompanyFromLoginSettings()">✏️ İsmi Güncelle</button>
+                        <button type="button" class="win-btn win-btn-danger" style="flex:1; justify-content:center;" onclick="deleteCompanyFromSettingsLogin()">🗑️ Şirketi Sil</button>
                         <button type="button" class="win-btn" onclick="toggleLoginMode('main')">Geri</button>
                     </div>
                     <div style="border-top:1px dashed #cbd5e1; padding-top:8px;">
@@ -2066,19 +2094,19 @@
                     uiPrefs: { ...def.uiPrefs, ...(parsed.uiPrefs || {}) },
                     notlar: mergedNotlar,
                     kullanicilar: Array.isArray(parsed.kullanicilar) && parsed.kullanicilar.length ? parsed.kullanicilar : def.kullanicilar,
-                    cariler: Array.isArray(parsed.cariler) ? parsed.cariler : def.cariler,
+                    cariler: Array.isArray(parsed.cariler) ? parsed.cariler : [],
                     kasalar: Array.isArray(parsed.kasalar) && parsed.kasalar.length ? parsed.kasalar : def.kasalar,
-                    kasaHareketleri: Array.isArray(parsed.kasaHareketleri) ? parsed.kasaHareketleri : def.kasaHareketleri,
-                    stoklar: Array.isArray(parsed.stoklar) ? parsed.stoklar : def.stoklar,
-                    stokHareketleri: Array.isArray(parsed.stokHareketleri) ? parsed.stokHareketleri : def.stokHareketleri,
-                    projeler: Array.isArray(parsed.projeler) ? parsed.projeler : def.projeler,
-                    projeGiderleri: Array.isArray(parsed.projeGiderleri) ? parsed.projeGiderleri : def.projeGiderleri,
+                    kasaHareketleri: Array.isArray(parsed.kasaHareketleri) ? parsed.kasaHareketleri : [],
+                    stoklar: Array.isArray(parsed.stoklar) ? parsed.stoklar : [],
+                    stokHareketleri: Array.isArray(parsed.stokHareketleri) ? parsed.stokHareketleri : [],
+                    projeler: Array.isArray(parsed.projeler) ? parsed.projeler : [],
+                    projeGiderleri: Array.isArray(parsed.projeGiderleri) ? parsed.projeGiderleri : [],
                     teklifler: Array.isArray(parsed.teklifler) ? parsed.teklifler : [],
-                    taksitler: Array.isArray(parsed.taksitler) ? parsed.taksitler : def.taksitler,
-                    vadeliIslemler: Array.isArray(parsed.vadeliIslemler) ? parsed.vadeliIslemler : def.vadeliIslemler,
-                    personeller: Array.isArray(parsed.personeller) ? parsed.personeller : def.personeller,
-                    puantaj: (parsed.puantaj && typeof parsed.puantaj === 'object') ? parsed.puantaj : def.puantaj,
-                    personelHareketleri: Array.isArray(parsed.personelHareketleri) ? parsed.personelHareketleri : def.personelHareketleri,
+                    taksitler: Array.isArray(parsed.taksitler) ? parsed.taksitler : [],
+                    vadeliIslemler: Array.isArray(parsed.vadeliIslemler) ? parsed.vadeliIslemler : [],
+                    personeller: Array.isArray(parsed.personeller) ? parsed.personeller : [],
+                    puantaj: (parsed.puantaj && typeof parsed.puantaj === 'object') ? parsed.puantaj : {},
+                    personelHareketleri: Array.isArray(parsed.personelHareketleri) ? parsed.personelHareketleri : [],
                     onayBekleyenTalepler: Array.isArray(parsed.onayBekleyenTalepler) ? parsed.onayBekleyenTalepler : [],
                     islemLoglari: Array.isArray(parsed.islemLoglari) ? parsed.islemLoglari : [],
                     autoBackupOnExit: Boolean(parsed.autoBackupOnExit),
@@ -2116,7 +2144,42 @@
         let selectedProjeYonFilter = 'ALL';
         let selectedPersonelId = 'ALL';
 
+        function isAuditorReadOnly() {
+            return Boolean(currentUser && currentUser.rol === 'Denetçi');
+        }
+
+        function applyAuditorReadOnlyMode() {
+            if (!isAuditorReadOnly()) return;
+            const ws = document.getElementById('workspace');
+            if (!ws) return;
+            if (!ws.querySelector('#auditorBanner')) {
+                const winBody = ws.querySelector('.win-body') || ws.querySelector('.welcome-board');
+                if (winBody) {
+                    const banner = document.createElement('div');
+                    banner.id = 'auditorBanner';
+                    banner.style.cssText = 'background:#fef3c7; border:1px solid #f59e0b; color:#92400e; padding:6px 10px; border-radius:4px; font-weight:700; font-size:11.5px; margin-bottom:8px;';
+                    banner.textContent = '👁️ DENETÇİ (SALT OKUNUR) MODU: Verileri ve raporları inceleyebilirsiniz; ekleme, düzenleme ve silme işlemleri kapalıdır.';
+                    winBody.prepend(banner);
+                }
+            }
+            const writePat = /\b(save|delete|edit|add|remove|execute|update|settle|tahakkuk|cyclePuantaj|setManualPuantajNetGun|processSozlesmeToCari|convertTeklifToSozlesme|transferHareketCariModal|openFuturePaymentModal|clearCustom|toggleUserPerm|resolveApprovalRequest|restoreBackup|pushToCloud|toggleTheme|applyCustomWorkspaceBg)/i;
+            ws.querySelectorAll('button, input[type="checkbox"], select[onchange*="update"]').forEach(el => {
+                const oc = (el.getAttribute('onclick') || '') + ' ' + (el.getAttribute('onchange') || '');
+                if (writePat.test(oc)) {
+                    el.disabled = true;
+                    el.style.opacity = '0.45';
+                    el.style.cursor = 'not-allowed';
+                    el.title = 'Denetçi modunda değişiklik yapılamaz';
+                }
+            });
+        }
+
         function saveDB() {
+            if (isAuditorReadOnly()) {
+                db = loadDB();
+                showToast('👁️ Denetçi hesabıyla değişiklik kaydedilemez (Salt Okunur).', true);
+                return;
+            }
             db._isDefaultSample = false;
             db._updatedAt = Date.now();
             const serialized = JSON.stringify(db);
@@ -2146,6 +2209,7 @@
         // ============================================================
         function canModifyRecord(record, kasaIdCheck = '') {
             if (!currentUser) return false;
+            if (currentUser.rol === 'Denetçi') return false;
             if (currentUser.rol === 'Yönetici') return true;
             if (currentUser.atananKasaId && kasaIdCheck && kasaIdCheck !== currentUser.atananKasaId) {
                 return false;
@@ -2156,6 +2220,10 @@
         }
 
         function requestAdminApproval(kategori, hedefId, islemTipi, aciklama, payloadObj = null) {
+            if (isAuditorReadOnly()) {
+                showToast('👁️ Denetçi hesabıyla onay talebi oluşturulamaz.', true);
+                return;
+            }
             if (!db.onayBekleyenTalepler) db.onayBekleyenTalepler = [];
             db.onayBekleyenTalepler.unshift({
                 id: 'ONY-' + Date.now(),
@@ -2512,15 +2580,19 @@
                 if (!forceMasterPass && finalMasterPass === '1234' && existing && existing.masterPass && existing.masterPass !== '1234') {
                     finalMasterPass = existing.masterPass;
                     setMasterCompanyPass(finalMasterPass);
+                } else if (!forceMasterPass && finalMasterPass === '1234' && !existing) {
+                    // Buluttan mevcut meta okunamadıysa varsayılan 1234 ile üzerine yazma
+                    finalMasterPass = (db && db.sirket && db.sirket.masterPass && db.sirket.masterPass !== '1234') ? db.sirket.masterPass : null;
+                    if (finalMasterPass) setMasterCompanyPass(finalMasterPass);
                 }
 
                 const ts = Date.now();
                 const payload = {
-                    masterPass: finalMasterPass,
                     companies: companiesMeta,
                     deletedIds,
                     _updatedAt: ts
                 };
+                if (finalMasterPass) payload.masterPass = finalMasterPass;
                 const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 if (res.ok) storageSet(GLOBAL_META_TS_KEY, String(ts));
                 return res.ok;
@@ -2716,6 +2788,9 @@ db = {
     _isDefaultSample: false,
     _updatedAt: Number(remoteData._updatedAt) || Date.now()
 };
+                    if (db.sirket && db.sirket.masterPass && (forceOverwrite || db.sirket.masterPass !== '1234')) {
+                        setMasterCompanyPass(db.sirket.masterPass);
+                    }
                     storageSet(STORAGE_KEY, JSON.stringify(db));
                     applyTheme((db.uiPrefs && db.uiPrefs.theme) || 'xp-classic', true);
                     applyWorkspaceBg();
@@ -2835,6 +2910,8 @@ db = {
                 const reg = getCompanyRegistry();
                 const sel = document.getElementById('loginSettingsCmpSelect');
                 if (sel) sel.innerHTML = reg.list.map(c => `<option value="${escHtml(c.id)}" ${c.id === reg.activeId ? 'selected' : ''}>${escHtml(c.ad)}</option>`).join('');
+                const rnInp = document.getElementById('loginSettingsRenameInput');
+                if (rnInp && sel && sel.selectedIndex >= 0) rnInp.value = sel.options[sel.selectedIndex].textContent;
                 const err = document.getElementById('loginSettingsErr');
                 if (err) err.style.display = 'none';
                 const gUrlInp = document.getElementById('loginSettingsGlobalUrl');
@@ -2866,6 +2943,19 @@ db = {
             const cfg = getCloudConfig();
             if (cfg.enabled && cfg.dbUrl) {
                 await pullFromCloud(true, true);
+            } else {
+                const reg = getCompanyRegistry();
+                for (const c of reg.list) {
+                    const cCfg = getCloudConfig(c.storageKey);
+                    if (cCfg && cCfg.enabled && cCfg.dbUrl) {
+                        const prevKey = STORAGE_KEY;
+                        STORAGE_KEY = c.storageKey;
+                        await pullFromCloud(true, true);
+                        STORAGE_KEY = prevKey;
+                        db = loadDB();
+                        break;
+                    }
+                }
             }
             refreshLoginDropdowns();
             toggleLoginMode('main');
@@ -3008,6 +3098,47 @@ db = {
                 updateApprovalBadge();
             }
             return target.ad;
+        }
+
+        function renameCompanyFromLoginSettings() {
+            const err = document.getElementById('loginSettingsErr');
+            if (err) err.style.display = 'none';
+            const cmpId = document.getElementById('loginSettingsCmpSelect')?.value;
+            const newName = (document.getElementById('loginSettingsRenameInput')?.value || '').trim();
+            const pass = document.getElementById('loginSettingsMasterPass')?.value || '';
+            if (!newName) {
+                if (err) { err.textContent = '⚠️ Lütfen yeni şirket adını yazınız!'; err.style.display = 'block'; }
+                return;
+            }
+            if (pass !== getMasterCompanyPass()) {
+                if (err) { err.textContent = '⛔ Yönetici yetki şifresi hatalı!'; err.style.display = 'block'; }
+                return;
+            }
+            const reg = getCompanyRegistry();
+            const target = reg.list.find(c => c.id === cmpId);
+            if (!target) return;
+            target.ad = newName;
+            saveCompanyRegistry(reg);
+            try {
+                const raw = storageGet(target.storageKey);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.sirket) {
+                        parsed.sirket.kisaAd = newName;
+                        parsed._updatedAt = Date.now();
+                        storageSet(target.storageKey, JSON.stringify(parsed));
+                    }
+                }
+            } catch (e) {}
+            if (reg.activeId === cmpId && db && db.sirket) {
+                db.sirket.kisaAd = newName;
+                saveDB();
+                refreshBrandUI();
+            }
+            pushGlobalMetaToCloud();
+            refreshLoginDropdowns();
+            toggleLoginMode('main');
+            showToast(`✅ Şirket adı "${newName}" olarak güncellendi.`);
         }
 
         function deleteCompanyFromSettingsLogin() {
@@ -3529,6 +3660,7 @@ db = {
             `;
             applyWorkspaceBg();
             updateMobileNavActive();
+            applyAuditorReadOnlyMode();
         }
 
         function toggleMobileDrawer() {
@@ -3556,7 +3688,7 @@ db = {
             scope.querySelectorAll('table.win-table').forEach(tbl => {
                 const headers = Array.from(tbl.querySelectorAll('thead th')).map(th => th.innerText.replace(/\s+/g, ' ').trim());
                 if (!headers.length || headers.length > 13) return;
-                if (tbl.querySelector('input[id^="sfMiktar_"], input[onchange*="updateTeklifItemField"]')) return;
+
                 tbl.classList.add('mob-card-table');
                 tbl.querySelectorAll('tbody tr').forEach(tr => {
                     const tds = tr.querySelectorAll('td');
@@ -3575,6 +3707,7 @@ db = {
                 const ws = document.getElementById('workspace');
                 ws.innerHTML = html;
                 applyMobileTableLabels(ws);
+                applyAuditorReadOnlyMode();
             }
         }
 
@@ -4269,10 +4402,13 @@ db = {
                 if (t.cariId === cariId && t.onayDurumu === 'Sözleşme Cariye İşlendi') {
                     const bedel = Number(t.genelToplam) || 0;
                     const isTaseron = t.tur && t.tur.includes('TAŞERON');
+                    const kalemOzet = Array.isArray(t.kalemler) && t.kalemler.length
+                        ? t.kalemler.map(k => `${k.ad} (${k.miktar} ${k.birim} x ${fmtMoney(k.fiyat)})`).join(' | ')
+                        : `Sözleşme Bedeli (${t.belgeNo})`;
                     list.push({
                         source: 'SOZLESME', refId: t.id, tarih: t.tarih, belgeNo: t.belgeNo,
                         tur: t.tur,
-                        aciklama: `Sözleşme Bedeli (${t.belgeNo})`,
+                        aciklama: kalemOzet,
                         borc: isTaseron ? 0 : bedel,
                         alacak: isTaseron ? bedel : 0
                     });
@@ -4540,7 +4676,8 @@ db = {
                             <td class="text-right amt-pos">+${fmtMoney(s.giren, k.doviz)}</td>
                             <td class="text-right amt-neg">-${fmtMoney(s.cikan, k.doviz)}</td>
                             <td class="text-right font-bold ${s.bakiye >= 0 ? 'amt-pos' : 'amt-neg'}">${fmtMoney(s.bakiye, k.doviz)}</td>
-                            <td class="text-center">
+                            <td class="text-center" style="white-space:nowrap;">
+                                <button type="button" class="win-btn win-btn-sm" onclick="editKasaModal('${k.id}')">✏️ Düzenle</button>
                                 <button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteKasa('${k.id}')">🗑️ Sil</button>
                             </td>
                         </tr>
@@ -4899,6 +5036,36 @@ db = {
             });
         }
 
+        function editKasaModal(kasaId) {
+            const k = db.kasalar.find(x => x.id === kasaId);
+            if (!k) return;
+            openEditModal(
+                `✏️ Kasa Düzenle (${k.id})`,
+                `<div class="form-grid">
+                    <div class="form-group"><label>Kasa / Banka Adı *</label><input type="text" id="edKasaAd" class="win-input" value="${escHtml(k.ad)}"></div>
+                    <div class="form-group"><label>Para Birimi</label>
+                        <select id="edKasaDoviz" class="win-select">
+                            <option value="TL" ${k.doviz==='TL'?'selected':''}>TL (₺)</option>
+                            <option value="USD" ${k.doviz==='USD'?'selected':''}>USD ($)</option>
+                            <option value="EUR" ${k.doviz==='EUR'?'selected':''}>EUR (€)</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Açılış Bakiyesi</label><input type="number" step="0.01" id="edKasaAcilis" class="win-input" value="${Number(k.acilisBakiye)||0}"></div>
+                </div>`,
+                function() {
+                    const ad = document.getElementById('edKasaAd').value.trim();
+                    if (!ad) return showToast('Lütfen kasa adını giriniz!', true);
+                    k.ad = ad;
+                    k.doviz = document.getElementById('edKasaDoviz').value;
+                    k.acilisBakiye = Number(document.getElementById('edKasaAcilis').value) || 0;
+                    saveDB();
+                    closeEditModal();
+                    showToast('✅ Kasa bilgileri ve açılış bakiyesi güncellendi.');
+                    openModule('kasa', 'tanimlar');
+                }
+            );
+        }
+
         function saveNewKasa() {
             const ad = document.getElementById('newKasaAd').value.trim();
             if (!ad) return showToast('Lütfen kasa adını giriniz!', true);
@@ -5084,6 +5251,7 @@ db = {
                 <div class="win-tab ${tab === 'fis_giris' ? 'active' : ''}" onclick="openModule('stok', 'fis_giris')">🟢 Stok Giriş Fişi</div>
                 <div class="win-tab ${tab === 'fis_cikis' ? 'active' : ''}" onclick="openModule('stok', 'fis_cikis')">🔴 Stok Çıkış Fişi</div>
                 <div class="win-tab ${tab === 'iade' ? 'active' : ''}" onclick="openModule('stok', 'iade')">↩️ İade Oluştur</div>
+                <div class="win-tab ${tab === 'ekstre_iade' ? 'active' : ''}" onclick="openModule('stok', 'ekstre_iade')">↩️ İade Ekstresi</div>
                 <div class="win-tab ${tab === 'ekstre_mevcut' ? 'active' : ''}" onclick="openModule('stok', 'ekstre_mevcut')">📋 Mevcut Stok Ekstresi</div>
                 <div class="win-tab ${tab === 'ekstre_giris' ? 'active' : ''}" onclick="openModule('stok', 'ekstre_giris')">🟢 Stok Giriş Ekstresi</div>
                 <div class="win-tab ${tab === 'ekstre_cikis' ? 'active' : ''}" onclick="openModule('stok', 'ekstre_cikis')">🔴 Stok Çıkış Ekstresi</div>
@@ -5335,7 +5503,7 @@ db = {
                         <div class="panel-title"><span>${isIadeTab ? '↩️ Son Kaydedilen Stok İade Fişleri' : (stokFisTipState === 'GIRIS' ? '🟢 Son Kaydedilen Stok Giriş İrsaliyeleri' : '🔴 Son Kaydedilen Stok Çıkış İrsaliyeleri')}</span></div>
                         <div class="table-wrap">
                             <table class="win-table">
-                                <thead><tr><th>Tarih</th><th>İrsaliye / Fiş No</th><th>Yön / Tür</th><th>İçerik Özeti</th><th>Cari</th><th class="text-right">Toplam Tutar</th><th class="text-center">İrsaliye Yazdır</th></tr></thead>
+                                <thead><tr><th>Tarih</th><th>İrsaliye / Fiş No</th><th>Yön / Tür</th><th>İçerik Özeti</th><th>Cari</th><th class="text-right">Toplam Tutar</th><th class="text-center">İşlemler</th></tr></thead>
                                 <tbody>
                                     ${recentIrsaliyeler.map(irs => {
                                         const c = db.cariler.find(x => x.id === irs.cariId);
@@ -5348,7 +5516,13 @@ db = {
                                             <td class="font-bold">${escHtml(ozetTxt)}</td>
                                             <td>${escHtml(c ? c.unvan : '-')}</td>
                                             <td class="text-right font-bold">${fmtMoney(irs.toplamTutar)}</td>
-                                            <td class="text-center"><button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printIrsaliyeFisi('${escHtml(irs.belgeNo)}', '${irs.tip}')">🖨️ İrsaliye Yazdır (${irs.kalemSayisi} Ürün)</button></td>
+                                            <td class="text-center" style="white-space:nowrap;">
+                                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printIrsaliyeFisi('${escHtml(irs.belgeNo)}', '${irs.tip}')">🖨️ Yazdır (${irs.kalemSayisi})</button>
+                                                ${(() => {
+                                                    const firstSh = db.stokHareketleri.find(x => x.belgeNo === irs.belgeNo && x.tip === irs.tip);
+                                                    return firstSh ? `<button type="button" class="win-btn win-btn-sm" title="Düzenle" onclick="editStokHareketModal('${firstSh.id}')">✏️</button><button type="button" class="win-btn win-btn-danger win-btn-sm" title="Sil" onclick="deleteStokHareket('${firstSh.id}')">🗑️</button>` : '';
+                                                })()}
+                                            </td>
                                         </tr>`;
                                     }).join('') || '<tr><td colspan="7" class="text-center">Kayıtlı fiş bulunamadı.</td></tr>'}
                                 </tbody>
@@ -5421,6 +5595,82 @@ db = {
                             <table class="win-table">
                                 <thead><tr><th>Kod</th><th>Barkod</th><th>Malzeme Adı</th><th class="text-right">Mevcut Miktar</th><th class="text-right">Alış Fiyatı</th><th class="text-right">Satış Fiyatı</th><th class="text-right">Maliyet Tutarı</th><th class="text-right">Satış Değeri</th><th>Durum</th><th class="text-center">Düzenle / Sil</th></tr></thead>
                                 <tbody>${rows || '<tr><td colspan="10" class="text-center">Arama kriterine uygun stok bulunamadı.</td></tr>'}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            } else if (tab === 'ekstre_iade') {
+                const fSh = window._filters.stokHareket;
+                const list = db.stokHareketleri.filter(x => {
+                    if (!x.isIade) return false;
+                    if (fSh.cariId !== 'ALL' && x.cariId !== fSh.cariId) return false;
+                    if (!matchesDateRange(x.tarih, fSh.start, fSh.end)) return false;
+                    const s = db.stoklar.find(st => st.id === x.stokId);
+                    const c = db.cariler.find(ca => ca.id === x.cariId);
+                    return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan);
+                }).slice().reverse();
+
+                let topMiktar = 0, topTutar = 0;
+                const rows = list.map(sh => {
+                    const s = db.stoklar.find(st => st.id === sh.stokId);
+                    const c = db.cariler.find(ca => ca.id === sh.cariId);
+                    const tutar = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
+                    topMiktar += Number(sh.miktar) || 0;
+                    topTutar += tutar;
+                    const iadeYon = sh.tip === 'GIRIS' ? '<span class="badge badge-green">Satış İadesi (Giriş)</span>' : '<span class="badge badge-red">Alış İadesi (Çıkış)</span>';
+                    return `
+                        <tr class="${sh.tip === 'GIRIS' ? 'row-stok-giris' : 'row-stok-cikis'}">
+                            <td>${escHtml(sh.tarih)}</td>
+                            <td class="font-bold">${escHtml(sh.belgeNo)}</td>
+                            <td>${iadeYon}</td>
+                            <td class="font-bold">${escHtml(s ? s.ad : sh.stokId)}</td>
+                            <td>${escHtml(c ? c.unvan : '-')}</td>
+                            <td>${escHtml(sh.aciklama)}</td>
+                            <td class="text-right font-bold">${sh.miktar} ${escHtml(s ? s.birim : '')}</td>
+                            <td class="text-right">${fmtMoney(sh.birimFiyat)}</td>
+                            <td class="text-right font-bold">${fmtMoney(tutar)}</td>
+                            <td class="text-center" style="white-space:nowrap;">
+                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printIrsaliyeFisi('${escHtml(sh.belgeNo)}', '${sh.tip}')">🖨️ Fiş</button>
+                                <button type="button" class="win-btn win-btn-sm" onclick="transferHareketCariModal('STOK', '${sh.id}')">🔀</button>
+                                <button type="button" class="win-btn win-btn-sm" onclick="editStokHareketModal('${sh.id}')">✏️</button>
+                                <button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteStokHareket('${sh.id}')">🗑️</button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                body = `
+                    <div class="panel-box" style="border-left:4px solid #f59e0b;">
+                        <div class="panel-title">
+                            <span>↩️ STOK İADE EKSTRESİ (CARİ BAZLI İADE RAPORU & DÜZENLEME)</span>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printStokIadeEkstre()">🖨️ İade Ekstresi Yazdır / PDF</button>
+                            </div>
+                        </div>
+                        <div class="filter-toolbar">
+                            <div class="form-group" style="flex:2;">
+                                <label>🔍 İade Fiş No / Ürün / Cari / Açıklama Ara</label>
+                                <input type="text" id="srchStokIadeQ" class="win-input" value="${escHtml(fSh.q)}" placeholder="Örn: IAD, çimento, müşteri adı..." oninput="window._filters.stokHareket.q=this.value; liveSearchUpdate(()=>openModule('stok','ekstre_iade'))">
+                            </div>
+                            <div class="form-group"><label>Cari Filtresi</label>
+                                <select class="win-select" onchange="window._filters.stokHareket.cariId=this.value; openModule('stok','ekstre_iade')">
+                                    <option value="ALL">Tüm Cariler</option>
+                                    ${db.cariler.map(c => `<option value="${c.id}" ${fSh.cariId===c.id?'selected':''}>${escHtml(c.unvan)}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div class="form-group"><label>Başlangıç Tarihi</label><input type="date" class="win-input" value="${escHtml(fSh.start)}" onblur="if(window._filters.stokHareket.start!==this.value){window._filters.stokHareket.start=this.value; openModule('stok','ekstre_iade');}"></div>
+                            <div class="form-group"><label>Bitiş Tarihi</label><input type="date" class="win-input" value="${escHtml(fSh.end)}" onblur="if(window._filters.stokHareket.end!==this.value){window._filters.stokHareket.end=this.value; openModule('stok','ekstre_iade');}"></div>
+                            <button type="button" class="win-btn win-btn-sm" onclick="resetFilterGroup('stokHareket', ()=>openModule('stok','ekstre_iade'))">🧹 Temizle</button>
+                        </div>
+                        <div class="filter-summary-strip">
+                            <span>↩️ <strong>İade Özeti (${list.length} Kayıt):</strong></span>
+                            <span>Toplam Miktar: <strong>${topMiktar} Birim</strong></span>
+                            <span>Toplam Tutar: <strong>${fmtMoney(topTutar)}</strong></span>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="win-table">
+                                <thead><tr><th>Tarih</th><th>İade Fiş No</th><th>İade Türü</th><th>Malzeme Adı</th><th>Cari</th><th>Açıklama</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Tutar</th><th class="text-center">İşlemler</th></tr></thead>
+                                <tbody>${rows || '<tr><td colspan="10" class="text-center">Kayıtlı iade hareketi bulunamadı.</td></tr>'}</tbody>
                             </table>
                         </div>
                     </div>
@@ -6316,8 +6566,9 @@ db = {
         // ============================================================
         // 10. TEKLİF & SÖZLEŞMELER (SATIŞ VE TAŞERON SÖZLEŞMESİ)
         // ============================================================
+        let editingTeklifId = null;
         let draftTeklifItems = [
-            { ad: 'Portland Çimento 50 Kg', birim: 'Torba', miktar: 100, fiyat: 210, kdv: 20 }
+            { ad: 'Portland Çimento 50 Kg', birim: 'Torba', miktar: 100, fiyat: 210, kdv: 0 }
         ];
         let teklifHeaderState = {
             belgeNo: '',
@@ -6348,7 +6599,7 @@ db = {
 
         function addTeklifItemRow(tab) {
             syncTeklifFormFromDom();
-            draftTeklifItems.push({ ad: '', birim: 'Adet', miktar: 1, fiyat: 0, kdv: 20 });
+            draftTeklifItems.push({ ad: '', birim: 'Adet', miktar: 1, fiyat: 0, kdv: 0 });
             openModule('teklif', tab);
         }
 
@@ -6359,12 +6610,21 @@ db = {
         }
 
         function updateTeklifItemField(idx, field, val, tab) {
-            syncTeklifFormFromDom();
-            if (draftTeklifItems[idx]) {
-                draftTeklifItems[idx][field] = (field === 'ad' || field === 'birim') ? val : Number(val);
-            }
-            if (field !== 'ad' && field !== 'birim') {
-                openModule('teklif', tab);
+            if (!draftTeklifItems[idx]) return;
+            draftTeklifItems[idx][field] = (field === 'ad' || field === 'birim') ? val : (Number(val) || 0);
+            let araTop = 0, kdvTop = 0;
+            draftTeklifItems.forEach((it, i) => {
+                const s = (Number(it.miktar) || 0) * (Number(it.fiyat) || 0);
+                const k = s * ((Number(it.kdv) || 0) / 100);
+                araTop += s;
+                kdvTop += k;
+                const rowTotEl = document.getElementById('tkRowTot_' + i);
+                if (rowTotEl) rowTotEl.textContent = fmtMoney(s + k);
+            });
+            const genTop = Math.round((araTop + kdvTop) * 100) / 100;
+            const sumEl = document.getElementById('tkTotalsSummary');
+            if (sumEl) {
+                sumEl.innerHTML = `Ara Toplam: ${fmtMoney(araTop)} | KDV: ${fmtMoney(kdvTop)} | GENEL TOPLAM: <span class="amt-pos">${fmtMoney(genTop)}</span>`;
             }
         }
 
@@ -6405,13 +6665,17 @@ db = {
                     kdvTop += kdvTutar;
                     return `
                         <tr>
-                            <td><input type="text" class="win-input" value="${escHtml(it.ad)}" onchange="updateTeklifItemField(${idx}, 'ad', this.value, '${tab}')"></td>
-                            <td><input type="text" class="win-input" value="${escHtml(it.birim)}" onchange="updateTeklifItemField(${idx}, 'birim', this.value, '${tab}')"></td>
-                            <td><input type="number" step="0.01" class="win-input text-right" value="${it.miktar}" onchange="updateTeklifItemField(${idx}, 'miktar', this.value, '${tab}')"></td>
-                            <td><input type="number" step="0.01" class="win-input text-right" value="${it.fiyat}" onchange="updateTeklifItemField(${idx}, 'fiyat', this.value, '${tab}')"></td>
-                            <td><input type="number" class="win-input text-right" value="${it.kdv}" onchange="updateTeklifItemField(${idx}, 'kdv', this.value, '${tab}')"></td>
-                            <td class="text-right font-bold">${fmtMoney(satir + kdvTutar)}</td>
-                            <td class="text-center"><button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="removeTeklifItemRow(${idx}, '${tab}')">✖</button></td>
+                            <td><input type="text" class="win-input" value="${escHtml(it.ad)}" oninput="updateTeklifItemField(${idx}, 'ad', this.value, '${tab}')"></td>
+                            <td><select class="win-select" onchange="updateTeklifItemField(${idx}, 'birim', this.value, '${tab}')">${(() => {
+                                const opts = ['Torba', 'm²', 'Ton', 'Metre', 'Tül', 'Adet', 'Kova', 'm³', 'Paket', 'Kg', 'Litre'];
+                                if (it.birim && !opts.includes(it.birim)) opts.unshift(it.birim);
+                                return opts.map(o => `<option value="${escHtml(o)}" ${it.birim===o?'selected':''}>${escHtml(o)}</option>`).join('');
+                            })()}</select></td>
+                            <td><input type="number" step="0.01" class="win-input text-right" value="${it.miktar}" oninput="updateTeklifItemField(${idx}, 'miktar', this.value, '${tab}')"></td>
+                            <td><input type="number" step="0.01" class="win-input text-right" value="${it.fiyat}" oninput="updateTeklifItemField(${idx}, 'fiyat', this.value, '${tab}')"></td>
+                            <td><input type="number" class="win-input text-right" value="${it.kdv}" oninput="updateTeklifItemField(${idx}, 'kdv', this.value, '${tab}')"></td>
+                            <td class="text-right font-bold" id="tkRowTot_${idx}">${fmtMoney(satir + kdvTutar)}</td>
+                            <td class="text-center"><button type="button" class="win-btn win-btn-danger win-btn-sm" tabindex="-1" onclick="removeTeklifItemRow(${idx}, '${tab}')">✖</button></td>
                         </tr>
                     `;
                 }).join('');
@@ -6450,8 +6714,11 @@ db = {
                             <textarea id="tkNotlar" class="win-textarea" rows="3" oninput="teklifHeaderState.notlar=this.value">${escHtml(notVal)}</textarea>
                         </div>
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                            <button type="button" class="win-btn win-btn-primary" onclick="saveTeklifOrSozlesme(${isSozlesme})">💾 ${isSozlesme ? 'Sözleşmeyi Kaydet' : 'Teklifi Kaydet'}</button>
-                            <div style="font-size:13px; font-weight:800; color:#1e3a8a;">
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <button type="button" class="win-btn win-btn-primary" onclick="saveTeklifOrSozlesme(${isSozlesme})">💾 ${editingTeklifId ? 'Değişiklikleri Güncelle' : (isSozlesme ? 'Sözleşmeyi Kaydet' : 'Teklifi Kaydet')}</button>
+                                ${editingTeklifId ? `<button type="button" class="win-btn" onclick="cancelEditTeklif('${tab}')">✖ Düzenlemeyi İptal Et</button>` : ''}
+                            </div>
+                            <div id="tkTotalsSummary" style="font-size:13px; font-weight:800; color:#1e3a8a;">
                                 Ara Toplam: ${fmtMoney(araTop)} | KDV: ${fmtMoney(kdvTop)} | GENEL TOPLAM: <span class="amt-pos">${fmtMoney(genelTop)}</span>
                             </div>
                         </div>
@@ -6479,6 +6746,7 @@ db = {
                             <td><span class="badge ${isProcessed ? 'badge-green' : 'badge-amber'}">${escHtml(t.onayDurumu)}</span></td>
                             <td class="text-center" style="white-space:nowrap;">
                                 <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printTeklifBelge('${t.id}')">🖨️ Yazdır / PDF</button>
+                                <button type="button" class="win-btn win-btn-sm" onclick="editTeklifBelge('${t.id}')">✏️ Düzenle</button>
                                 ${!isContract ? `<button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="convertTeklifToSozlesme('${t.id}')">📜 Sözleşmeye Dönüştür</button>` : ''}
                                 ${isContract && !isProcessed ? `<button type="button" class="win-btn win-btn-success win-btn-sm" onclick="processSozlesmeToCari('${t.id}')">✅ Cari Hesaba İşle</button>` : ''}
                                 <button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteTeklif('${t.id}')">🗑️</button>
@@ -6525,6 +6793,41 @@ db = {
             setWorkspaceHtml(buildWindowShell('📝 TEKLİF & SÖZLEŞME YÖNETİMİ', tabs, body));
         }
 
+        function editTeklifBelge(id) {
+            const t = db.teklifler.find(x => x.id === id);
+            if (!t) return;
+            editingTeklifId = t.id;
+            const isContract = t.tur && t.tur.includes('SÖZLEŞME');
+            teklifHeaderState = {
+                belgeNo: t.belgeNo || '',
+                tarih: t.tarih || todayStr(),
+                sozlesmeTipi: isContract ? t.tur : 'SATIŞ SÖZLEŞMESİ',
+                cariId: t.cariId || '',
+                projeId: t.projeId || '',
+                odemeKosul: t.odemeKosul || '',
+                notlar: t.notlar || ''
+            };
+            draftTeklifItems = Array.isArray(t.kalemler) && t.kalemler.length
+                ? JSON.parse(JSON.stringify(t.kalemler))
+                : [{ ad: '', birim: 'Adet', miktar: 1, fiyat: 0, kdv: 0 }];
+            openModule('teklif', isContract ? 'sozlesme_form' : 'teklif_form');
+        }
+
+        function cancelEditTeklif(tab) {
+            editingTeklifId = null;
+            teklifHeaderState = {
+                belgeNo: '',
+                tarih: todayStr(),
+                sozlesmeTipi: 'SATIŞ SÖZLEŞMESİ',
+                cariId: db.cariler[0]?.id || '',
+                projeId: '',
+                odemeKosul: '%40 Peşin, %60 Teslimatta / Hakediş',
+                notlar: ''
+            };
+            draftTeklifItems = [{ ad: '', birim: 'Adet', miktar: 1, fiyat: 0, kdv: 0 }];
+            openModule('teklif', 'arsiv');
+        }
+
         function saveTeklifOrSozlesme(isSozlesme) {
             if (!draftTeklifItems.length) return showToast('En az 1 kalem eklemelisiniz!', true);
             const cariId = document.getElementById('tkCariId').value;
@@ -6538,22 +6841,42 @@ db = {
             const genelToplam = Math.round((araTop + kdvTop) * 100) / 100;
             const turLabel = isSozlesme ? (document.getElementById('tkSozlesmeTipi')?.value || 'SATIŞ SÖZLEŞMESİ') : 'FİYAT TEKLİFİ';
 
-            db.teklifler.push({
-                id: 'TKL-' + Date.now(),
-                tur: turLabel,
-                belgeNo: document.getElementById('tkBelgeNo').value.trim(),
-                tarih: document.getElementById('tkTarih').value || todayStr(),
-                cariId,
-                projeId: document.getElementById('tkProjeId').value,
-                odemeKosul: document.getElementById('tkOdemeKosul').value.trim(),
-                notlar: document.getElementById('tkNotlar').value.trim(),
-                kalemler: JSON.parse(JSON.stringify(draftTeklifItems)),
-                araToplam: Math.round(araTop * 100) / 100,
-                kdvToplam: Math.round(kdvTop * 100) / 100,
-                genelToplam,
-                onayDurumu: isSozlesme ? 'Sözleşme Onay Bekliyor' : 'Teklif Beklemede',
-                kullanici: currentUser.username
-            });
+            if (editingTeklifId) {
+                const existing = db.teklifler.find(x => x.id === editingTeklifId);
+                if (existing) {
+                    existing.tur = turLabel;
+                    existing.belgeNo = document.getElementById('tkBelgeNo').value.trim();
+                    existing.tarih = document.getElementById('tkTarih').value || todayStr();
+                    existing.cariId = cariId;
+                    existing.projeId = document.getElementById('tkProjeId').value;
+                    existing.odemeKosul = document.getElementById('tkOdemeKosul').value.trim();
+                    existing.notlar = document.getElementById('tkNotlar').value.trim();
+                    existing.kalemler = JSON.parse(JSON.stringify(draftTeklifItems));
+                    existing.araToplam = Math.round(araTop * 100) / 100;
+                    existing.kdvToplam = Math.round(kdvTop * 100) / 100;
+                    existing.genelToplam = genelToplam;
+                }
+                editingTeklifId = null;
+                showToast('✅ Belge güncellendi.');
+            } else {
+                db.teklifler.push({
+                    id: 'TKL-' + Date.now(),
+                    tur: turLabel,
+                    belgeNo: document.getElementById('tkBelgeNo').value.trim(),
+                    tarih: document.getElementById('tkTarih').value || todayStr(),
+                    cariId,
+                    projeId: document.getElementById('tkProjeId').value,
+                    odemeKosul: document.getElementById('tkOdemeKosul').value.trim(),
+                    notlar: document.getElementById('tkNotlar').value.trim(),
+                    kalemler: JSON.parse(JSON.stringify(draftTeklifItems)),
+                    araToplam: Math.round(araTop * 100) / 100,
+                    kdvToplam: Math.round(kdvTop * 100) / 100,
+                    genelToplam,
+                    onayDurumu: isSozlesme ? 'Sözleşme Onay Bekliyor' : 'Teklif Beklemede',
+                    kullanici: currentUser.username
+                });
+                showToast(isSozlesme ? '📜 Sözleşme kaydedildi. Arşivden "Cari Hesaba İşle" diyerek bakiyeye aktarabilirsiniz.' : '📝 Fiyat teklifi kaydedildi.');
+            }
             teklifHeaderState = {
                 belgeNo: '',
                 tarih: todayStr(),
@@ -6564,7 +6887,6 @@ db = {
                 notlar: ''
             };
             saveDB();
-            showToast(isSozlesme ? '📜 Sözleşme kaydedildi. Arşivden "Cari Hesaba İşle" diyerek bakiyeye aktarabilirsiniz.' : '📝 Fiyat teklifi kaydedildi.');
             openModule('teklif', 'arsiv');
         }
 
@@ -6742,11 +7064,22 @@ db = {
             });
         }
 
+        let vadeliTabState = 'tum';
         function renderVadeliModule() {
             const allowedKasalar = getAllowedKasalar();
             const kasaOpts = allowedKasalar.map(k => `<option value="${k.id}">${escHtml(k.ad)}</option>`).join('');
             const cariComboItems = db.cariler.map(c => ({ value: c.id, label: `${c.id} - ${c.unvan}`, searchExtra: c.yetkili }));
-            const rows = db.vadeliIslemler.map(v => {
+            const vTabs = `
+                <div class="win-tab ${vadeliTabState === 'tum' ? 'active' : ''}" onclick="vadeliTabState='tum'; renderVadeliModule()">📋 Tüm Çek / Senetler</div>
+                <div class="win-tab ${vadeliTabState === 'alinan' ? 'active' : ''}" onclick="vadeliTabState='alinan'; renderVadeliModule()">📥 Alınan Çek / Senetler</div>
+                <div class="win-tab ${vadeliTabState === 'verilen' ? 'active' : ''}" onclick="vadeliTabState='verilen'; renderVadeliModule()">📤 Verilen / Ödenen Çekler</div>
+            `;
+            const filteredVadeli = db.vadeliIslemler.filter(v => {
+                if (vadeliTabState === 'alinan') return v.tur && v.tur.includes('Alınan');
+                if (vadeliTabState === 'verilen') return v.tur && v.tur.includes('Verilen');
+                return true;
+            });
+            const rows = filteredVadeli.map(v => {
                 const c = db.cariler.find(x => x.id === v.cariId);
                 const isDone = v.durum.includes('Tahsil Edildi') || v.durum.includes('Ödendi');
                 const isProblem = v.durum === 'Tahsil Edilemedi' || v.durum === 'Karşılıksız Çıktı';
@@ -6793,7 +7126,10 @@ db = {
                     </div>
                 </div>
                 <div class="panel-box">
-                    <div class="panel-title"><span>Vadeli Çek / Senet Portföyü</span></div>
+                    <div class="panel-title">
+                        <span>${vadeliTabState === 'verilen' ? '📤 VERİLEN / ÖDENEN ÇEK VE SENET EKSTRESİ' : (vadeliTabState === 'alinan' ? '📥 ALINAN ÇEK VE SENET PORTFÖYÜ' : '📑 VADELİ ÇEK / SENET PORTFÖYÜ')} (${filteredVadeli.length})</span>
+                        <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printVadeliEkstre('${vadeliTabState}')">🖨️ Ekstreyi Yazdır / PDF</button>
+                    </div>
                     <div class="table-wrap">
                         <table class="win-table">
                             <thead><tr><th>Evrak No</th><th>Tür</th><th>Cari Unvanı</th><th>Banka</th><th>Vade Tarihi</th><th class="text-right">Tutar</th><th>Durum (Değiştirilebilir)</th><th class="text-center">Kasa / Sil</th></tr></thead>
@@ -6802,7 +7138,23 @@ db = {
                     </div>
                 </div>
             `;
-            setWorkspaceHtml(buildWindowShell('📑 VADELİ ÇEK / SENET PORTFÖY YÖNETİMİ', '', body));
+            setWorkspaceHtml(buildWindowShell('📑 VADELİ ÇEK / SENET PORTFÖY YÖNETİMİ', vTabs, body));
+        }
+
+        function printVadeliEkstre(tabMode = 'tum') {
+            const list = db.vadeliIslemler.filter(v => {
+                if (tabMode === 'alinan') return v.tur && v.tur.includes('Alınan');
+                if (tabMode === 'verilen') return v.tur && v.tur.includes('Verilen');
+                return true;
+            });
+            let topTutar = 0;
+            const rows = list.map(v => {
+                const c = db.cariler.find(x => x.id === v.cariId);
+                topTutar += Number(v.tutar) || 0;
+                return `<tr><td>${escHtml(v.evrakNo)}</td><td>${escHtml(v.tur)}</td><td class="font-bold">${escHtml(c ? c.unvan : v.cariId)}</td><td>${escHtml(v.banka)}</td><td>${escHtml(v.vadeTarihi)}</td><td>${escHtml(v.durum)}</td><td class="text-right font-bold">${fmtMoney(v.tutar)}</td></tr>`;
+            }).join('');
+            const title = tabMode === 'verilen' ? 'VERİLEN / ÖDENEN ÇEK VE SENET EKSTRESİ' : (tabMode === 'alinan' ? 'ALINAN ÇEK VE SENET EKSTRESİ' : 'VADELİ ÇEK / SENET PORTFÖY EKSTRESİ');
+            triggerPrintHtml(title, `<table class="print-table"><thead><tr><th>Evrak No</th><th>Tür</th><th>Kime / Kimden (Cari)</th><th>Banka / Şube</th><th>Vade / İşlem Tarihi</th><th>Durum</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="6">TOPLAM (${list.length} Evrak)</td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
         }
 
         function updateVadeliDurum(vdId, yeniDurum) {
@@ -6925,7 +7277,7 @@ db = {
                         <tr>
                             <td class="font-bold" style="white-space:nowrap;">${escHtml(p.adSoyad)}</td>
                             ${cells}
-                            <td class="text-center font-bold">${netGun}</td>
+                            <td class="text-center"><input type="number" step="0.5" min="0" max="${daysInMonth}" class="win-input text-center font-bold" style="width:54px; padding:2px 4px;" value="${netGun}" onchange="setManualPuantajNetGun('${p.id}', this.value)"></td>
                             <td class="text-right font-bold amt-pos">${fmtMoney(hakEdis)}</td>
                             <td class="text-center"><button type="button" class="win-btn win-btn-success win-btn-sm" onclick="tahakkukPersonel('${p.id}', ${hakEdis}, ${netGun})">✅ Tahakkuk Et</button></td>
                         </tr>
@@ -7124,6 +7476,22 @@ db = {
             }
 
             setWorkspaceHtml(buildWindowShell('👷 PERSONEL, PUANTAJ VE MAAŞ HAK EDİŞ YÖNETİMİ', tabs, body));
+        }
+
+        function setManualPuantajNetGun(prsId, val) {
+            const [yr, mo] = puantajAyStr.split('-').map(Number);
+            const daysInMonth = new Date(yr, mo, 0).getDate();
+            let num = Math.max(0, Math.min(daysInMonth, Number(val) || 0));
+            const fullDays = Math.floor(num);
+            const hasHalf = (num - fullDays) >= 0.5;
+            for (let d = 1; d <= daysInMonth; d++) {
+                const key = `${puantajAyStr}_${prsId}_${d}`;
+                if (d <= fullDays) db.puantaj[key] = 'X';
+                else if (hasHalf && d === fullDays + 1) db.puantaj[key] = 'Y';
+                else delete db.puantaj[key];
+            }
+            saveDB();
+            openModule('personel', 'puantaj');
         }
 
         function cyclePuantaj(prsId, day) {
@@ -7490,7 +7858,7 @@ function editPersonelModal(prsId) {
                         <div class="form-grid">
                             <div class="form-group"><label>Kullanıcı Adı (Giriş) *</label><input type="text" id="newUsrName" class="win-input" placeholder="Örn: kasiyer2"></div>
                             <div class="form-group"><label>Ad Soyad *</label><input type="text" id="newUsrFull" class="win-input" placeholder="Örn: Ali Yılmaz"></div>
-                            <div class="form-group"><label>Rol</label><select id="newUsrRol" class="win-select"><option value="Kasiyer">Kasiyer</option><option value="Muhasebe">Muhasebe</option><option value="Depo Görevlisi">Depo Görevlisi</option><option value="Yönetici">Yönetici</option></select></div>
+                            <div class="form-group"><label>Rol</label><select id="newUsrRol" class="win-select"><option value="Kasiyer">Kasiyer</option><option value="Muhasebe">Muhasebe</option><option value="Depo Görevlisi">Depo Görevlisi</option><option value="Denetçi">Denetçi (Salt Okunur İzleyici)</option><option value="Yönetici">Yönetici</option></select></div>
                             <div class="form-group"><label>Sorumlu Olduğu Kasa</label><select id="newUsrKasa" class="win-select">${kasaAssignOpts}</select></div>
                             <div class="form-group"><label>Başka Kullanıcının Verisine Müdahale</label>
                                 <select id="newUsrCrossEdit" class="win-select">
@@ -7855,8 +8223,9 @@ function editPersonelModal(prsId) {
                 return showToast('⚠️ Yeni şifre en az 3 karakter olmalıdır!', true);
             }
             setMasterCompanyPass(newP);
+            if (db && db.sirket) db.sirket.masterPass = newP;
             addAuditLog('Şirket Oluşturma Yetki Şifresi Değiştirildi', 'Yönetici tarafından güncellendi.');
-            saveDB();
+            saveDB(false);
             pushGlobalMetaToCloud(null, true);
             document.getElementById('setMasterOldPass').value = '';
             document.getElementById('setMasterNewPass').value = '';
@@ -7977,16 +8346,16 @@ function editPersonelModal(prsId) {
                 rol,
                 sifre,
                 atananKasaId: isAdmin ? '' : atananKasaId,
-                baskasininVerisineMudahale: isAdmin ? true : baskasininVerisineMudahale,
+                baskasininVerisineMudahale: isAdmin ? true : (rol === 'Denetçi' ? false : baskasininVerisineMudahale),
                 yetkiler: {
                     cari: true,
                     kasa: rol !== 'Depo Görevlisi',
-                    stok: rol === 'Yönetici' || rol === 'Muhasebe' || rol === 'Depo Görevlisi',
-                    proje: rol === 'Yönetici' || rol === 'Muhasebe',
-                    teklif: rol === 'Yönetici' || rol === 'Muhasebe',
+                    stok: rol === 'Yönetici' || rol === 'Muhasebe' || rol === 'Depo Görevlisi' || rol === 'Denetçi',
+                    proje: rol === 'Yönetici' || rol === 'Muhasebe' || rol === 'Denetçi',
+                    teklif: rol === 'Yönetici' || rol === 'Muhasebe' || rol === 'Denetçi',
                     taksit: rol !== 'Depo Görevlisi',
-                    vadeli: rol === 'Yönetici' || rol === 'Muhasebe',
-                    personel: rol === 'Yönetici' || rol === 'Muhasebe',
+                    vadeli: rol === 'Yönetici' || rol === 'Muhasebe' || rol === 'Denetçi',
+                    personel: rol === 'Yönetici' || rol === 'Muhasebe' || rol === 'Denetçi',
                     ayarlar: isAdmin
                 }
             });
@@ -8011,6 +8380,7 @@ function editPersonelModal(prsId) {
                             <option value="Muhasebe" ${u.rol==='Muhasebe'?'selected':''}>Muhasebe</option>
                             <option value="Kasiyer" ${u.rol==='Kasiyer'?'selected':''}>Kasiyer</option>
                             <option value="Depo Görevlisi" ${u.rol==='Depo Görevlisi'?'selected':''}>Depo Görevlisi</option>
+                            <option value="Denetçi" ${u.rol==='Denetçi'?'selected':''}>Denetçi (Salt Okunur İzleyici)</option>
                         </select>
                     </div>
                     <div class="form-group"><label>Sorumlu Olduğu Kasa</label>
@@ -8265,7 +8635,7 @@ function editPersonelModal(prsId) {
 <meta charset="UTF-8">
 <title>${escHtml(currentPrintTitle)}</title>
 <style>
-    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', 'Segoe UI Emoji', 'Segoe UI Symbol', Tahoma, Geneva, Verdana, sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body { margin: 14mm; color: #000000; background: #ffffff; font-size: 11px; }
     .print-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 12px; }
     table.print-table { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-top: 6px; }
@@ -9028,6 +9398,29 @@ function editPersonelModal(prsId) {
             triggerPrintHtml('MEVCUT STOK ENVANTER EKSTRESİ', `<table class="print-table"><thead><tr><th>Kod</th><th>Barkod</th><th>Malzeme Adı</th><th class="text-right">Mevcut Miktar</th><th class="text-right">Alış Fiyatı</th><th class="text-right">Maliyet Değeri</th><th class="text-right">Satış Değeri</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="5">TOPLAM STOK DEĞERİ (${filtered.length} Kalem)</td><td class="text-right">${fmtMoney(topMal)}</td><td class="text-right">${fmtMoney(topSat)}</td></tr></tbody></table>`);
         }
 
+        function printStokIadeEkstre() {
+            const fSh = window._filters.stokHareket;
+            const list = db.stokHareketleri.filter(x => {
+                if (!x.isIade) return false;
+                if (fSh.cariId !== 'ALL' && x.cariId !== fSh.cariId) return false;
+                if (!matchesDateRange(x.tarih, fSh.start, fSh.end)) return false;
+                const s = db.stoklar.find(st => st.id === x.stokId);
+                const c = db.cariler.find(ca => ca.id === x.cariId);
+                return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan);
+            });
+            let topTutar = 0, topMiktar = 0;
+            const rows = list.map(sh => {
+                const s = db.stoklar.find(st => st.id === sh.stokId);
+                const c = db.cariler.find(ca => ca.id === sh.cariId);
+                const tot = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
+                topTutar += tot; topMiktar += Number(sh.miktar) || 0;
+                const turTxt = sh.tip === 'GIRIS' ? 'Satış İadesi (Giriş)' : 'Alış İadesi (Çıkış)';
+                return `<tr><td>${escHtml(sh.tarih)}</td><td>${escHtml(sh.belgeNo)}</td><td>${turTxt}</td><td class="font-bold">${escHtml(s?s.ad:sh.stokId)}</td><td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(sh.aciklama)}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s?s.birim:'')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
+            }).join('');
+            const cariBaslik = fSh.cariId !== 'ALL' ? (db.cariler.find(c => c.id === fSh.cariId)?.unvan || '') : 'TÜM CARİLER';
+            triggerPrintHtml(`STOK İADE EKSTRESİ (${cariBaslik})`, `<table class="print-table"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Tür</th><th>Malzeme Adı</th><th>Cari</th><th>Açıklama</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#fef3c7;"><td colspan="6">GENEL TOPLAM (${list.length} İade Hareketi)</td><td class="text-right">${topMiktar} Birim</td><td></td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
+        }
+
         function printStokHareketEkstre(tip) {
             const isGiris = tip === 'GIRIS';
             const fSh = window._filters.stokHareket;
@@ -9290,7 +9683,61 @@ function editPersonelModal(prsId) {
             }
         }
 
+        function applySavedToolbarOrder() {
+            const bar = document.getElementById('iconToolbar');
+            if (!bar) return;
+            let order = (db && db.uiPrefs && Array.isArray(db.uiPrefs.toolbarOrder)) ? db.uiPrefs.toolbarOrder : null;
+            if (!order) {
+                try { order = JSON.parse(storageGet('AS_YAPI_TOOLBAR_ORDER_V1') || 'null'); } catch (e) {}
+            }
+            if (!Array.isArray(order) || !order.length) return;
+            const btns = Array.from(bar.querySelectorAll('.tool-btn'));
+            order.forEach(k => {
+                const match = btns.find(b => b.getAttribute('data-tool-key') === k);
+                if (match) bar.appendChild(match);
+            });
+        }
+
+        function initToolbarDragAndDrop() {
+            const bar = document.getElementById('iconToolbar');
+            if (!bar || bar._dndInit) return;
+            bar._dndInit = true;
+            let draggedBtn = null;
+            bar.querySelectorAll('.tool-btn').forEach(btn => {
+                btn.setAttribute('draggable', 'true');
+                btn.addEventListener('dragstart', e => {
+                    draggedBtn = btn;
+                    btn.style.opacity = '0.45';
+                    try { e.dataTransfer.effectAllowed = 'move'; } catch (err) {}
+                });
+                btn.addEventListener('dragend', () => {
+                    btn.style.opacity = '';
+                    draggedBtn = null;
+                });
+                btn.addEventListener('dragover', e => {
+                    e.preventDefault();
+                    if (!draggedBtn || draggedBtn === btn) return;
+                    const rect = btn.getBoundingClientRect();
+                    const after = (e.clientX - rect.left) > (rect.width / 2);
+                    if (after) bar.insertBefore(draggedBtn, btn.nextSibling);
+                    else bar.insertBefore(draggedBtn, btn);
+                });
+                btn.addEventListener('drop', e => {
+                    e.preventDefault();
+                    const order = Array.from(bar.querySelectorAll('.tool-btn')).map(b => b.getAttribute('data-tool-key'));
+                    storageSet('AS_YAPI_TOOLBAR_ORDER_V1', JSON.stringify(order));
+                    if (db && db.uiPrefs && !isAuditorReadOnly()) {
+                        db.uiPrefs.toolbarOrder = order;
+                        saveDB();
+                    }
+                    showToast('✅ Üst araç çubuğu sırası kaydedildi.');
+                });
+            });
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
+            applySavedToolbarOrder();
+            initToolbarDragAndDrop();
             applyTopMenuState();
             applyTheme((db.uiPrefs && db.uiPrefs.theme) || storageGet(THEME_STORAGE_KEY + '_' + STORAGE_KEY) || 'xp-classic', true);
             applyWorkspaceBg();
