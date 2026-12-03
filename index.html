@@ -1722,12 +1722,79 @@
             } catch (e) {}
         }
 
+        function getCompanyScoreForDedup(c) {
+            let score = 0;
+            try {
+                const raw = storageGet(c.storageKey);
+                if (raw) {
+                    const p = JSON.parse(raw);
+                    if (p && !p._isDefaultSample) score += 1000;
+                    if (p && Array.isArray(p.kullanicilar)) score += p.kullanicilar.length * 10;
+                    if (p && Array.isArray(p.cariler)) score += p.cariler.length;
+                    if (p && Array.isArray(p.kasaHareketleri)) score += p.kasaHareketleri.length;
+                }
+            } catch (e) {}
+            if (c.id === 'CMP-DEFAULT') score += 5;
+            return score;
+        }
+
+        function deduplicateCompanyRegistry(reg) {
+            if (!reg || !Array.isArray(reg.list) || reg.list.length <= 1) return false;
+            const seenStorage = new Map();
+            const seenSync = new Map();
+            const seenName = new Map();
+            const keep = [];
+            let removed = false;
+
+            const scored = reg.list.map(c => {
+                let syncKey = '';
+                try {
+                    const cKey = (c.storageKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + c.storageKey);
+                    const rawCfg = localStorage.getItem(cKey);
+                    if (rawCfg) {
+                        const pCfg = JSON.parse(rawCfg);
+                        if (pCfg && pCfg.syncKey) syncKey = String(pCfg.syncKey).trim().toUpperCase();
+                    }
+                } catch (e) {}
+                return { c, syncKey, nameKey: String(c.ad || '').trim().toUpperCase(), score: getCompanyScoreForDedup(c) };
+            });
+
+            // Yüksek skorlu (gerçek verisi olan) kayıtları önce tut
+            scored.sort((a, b) => b.score - a.score);
+
+            for (const item of scored) {
+                const { c, syncKey, nameKey } = item;
+                if (seenStorage.has(c.storageKey)) { removed = true; continue; }
+                if (syncKey && seenSync.has(syncKey)) { removed = true; continue; }
+                if (nameKey && seenName.has(nameKey)) {
+                    // Aynı isimde ikinci bir şirket varsa, verisi zayıf/boş olan kopyayı temizle
+                    removed = true;
+                    continue;
+                }
+                seenStorage.set(c.storageKey, c);
+                if (syncKey) seenSync.set(syncKey, c);
+                if (nameKey) seenName.set(nameKey, c);
+                keep.push(c);
+            }
+
+            if (removed && keep.length) {
+                reg.list = keep;
+                if (!reg.list.some(x => x.id === reg.activeId)) {
+                    reg.activeId = reg.list[0].id;
+                }
+            }
+            return removed;
+        }
+
         function getCompanyRegistry() {
             const raw = storageGet(COMPANIES_KEY);
             if (raw) {
                 try {
                     const parsed = JSON.parse(raw);
                     if (parsed && Array.isArray(parsed.list) && parsed.list.length) {
+                        if (deduplicateCompanyRegistry(parsed)) {
+                            storageSet(COMPANIES_KEY, JSON.stringify(parsed));
+                        }
                         const active = parsed.list.find(c => c.id === parsed.activeId) || parsed.list[0];
                         STORAGE_KEY = active.storageKey;
                         return parsed;
@@ -2665,7 +2732,15 @@
                 if (Array.isArray(meta.companies)) {
                     meta.companies.forEach(mc => {
                         if (!mc || !mc.id || deletedIds.includes(mc.id)) return;
-                        const exists = reg.list.find(c => c.id === mc.id || c.storageKey === mc.storageKey);
+                        const mcSync = String(mc.syncKey || '').trim().toUpperCase();
+                        const mcName = String(mc.ad || '').trim().toUpperCase();
+                        const exists = reg.list.find(c => {
+                            if (c.id === mc.id || c.storageKey === mc.storageKey) return true;
+                            const cSync = String(getCloudConfig(c.storageKey).syncKey || '').trim().toUpperCase();
+                            if (mcSync && cSync && mcSync === cSync) return true;
+                            if (mcName && String(c.ad || '').trim().toUpperCase() === mcName) return true;
+                            return false;
+                        });
                         if (!exists) {
                             reg.list.push({ id: mc.id, ad: mc.ad, storageKey: mc.storageKey });
                             if (globalCfg && globalCfg.dbUrl && mc.syncKey) {
@@ -2997,12 +3072,24 @@ db = {
                 if (!remoteData || typeof remoteData !== 'object' || !remoteData.sirket) {
                     throw new Error('Bu kanal anahtarında kayıtlı şirket verisi bulunamadı.');
                 }
-                const cmpId = 'CMP-' + Date.now();
-                const sKey = 'AS_YAPI_DB_' + Date.now();
+                const reg = getCompanyRegistry();
+                const normSync = syncKey.trim().toUpperCase();
+                const normName = String(remoteData.sirket.kisaAd || '').trim().toUpperCase();
+                const existingCmp = reg.list.find(c => {
+                    const cSync = String(getCloudConfig(c.storageKey).syncKey || '').trim().toUpperCase();
+                    if (normSync && cSync === normSync) return true;
+                    if (normName && String(c.ad || '').trim().toUpperCase() === normName) return true;
+                    return false;
+                });
+                const cmpId = existingCmp ? existingCmp.id : ('CMP-' + Date.now());
+                const sKey = existingCmp ? existingCmp.storageKey : ('AS_YAPI_DB_' + Date.now());
                 remoteData._isDefaultSample = false;
                 storageSet(sKey, JSON.stringify(remoteData));
-                const reg = getCompanyRegistry();
-                reg.list.push({ id: cmpId, ad: remoteData.sirket.kisaAd || syncKey, storageKey: sKey });
+                if (existingCmp) {
+                    existingCmp.ad = remoteData.sirket.kisaAd || existingCmp.ad;
+                } else {
+                    reg.list.push({ id: cmpId, ad: remoteData.sirket.kisaAd || syncKey, storageKey: sKey });
+                }
                 reg.activeId = cmpId;
                 saveCompanyRegistry(reg);
                 STORAGE_KEY = sKey;
@@ -7794,7 +7881,10 @@ function editPersonelModal(prsId) {
 
             if (tab === 'sirket') {
                 const cmpReg = getCompanyRegistry();
-                const cmpOpts = cmpReg.list.map(c => `<option value="${escHtml(c.id)}" ${c.id === cmpReg.activeId ? 'selected' : ''}>${escHtml(c.ad)}</option>`).join('');
+                const cmpOpts = cmpReg.list.map(c => {
+                    const cSync = getCloudConfig(c.storageKey).syncKey || '';
+                    return `<option value="${escHtml(c.id)}" ${c.id === cmpReg.activeId ? 'selected' : ''}>${escHtml(c.ad)}${cSync ? ' [' + escHtml(cSync) + ']' : ''}</option>`;
+                }).join('');
                 const curTheme = (db.uiPrefs && db.uiPrefs.theme) || storageGet(THEME_STORAGE_KEY + '_' + STORAGE_KEY) || 'xp-classic';
                 body = `
                     <div class="panel-box" style="border-left:4px solid #2563eb; background:#eff6ff;">
