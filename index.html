@@ -831,7 +831,19 @@
                 width: 100% !important;
                 background: #ffffff !important;
                 color: #000000 !important;
-                padding: 6mm !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .print-page-img {
+                width: 100% !important;
+                height: auto !important;
+                display: block !important;
+                page-break-after: always !important;
+                break-after: page !important;
+            }
+            .print-page-img:last-child {
+                page-break-after: auto !important;
+                break-after: auto !important;
             }
         }
         .print-header {
@@ -8993,6 +9005,7 @@ function editPersonelModal(prsId) {
         }
 
         let currentPrintLandscape = false;
+        let lastRenderedPdfCache = null;
         function triggerPrintHtml(title, innerHtml, landscape = false) {
             currentPrintLandscape = Boolean(landscape);
             currentPrintTitle = title.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]/g, '_');
@@ -9002,14 +9015,34 @@ function editPersonelModal(prsId) {
                 pageStyle.id = 'dynamicPageOrientation';
                 document.head.appendChild(pageStyle);
             }
-            pageStyle.textContent = currentPrintLandscape ? '@media print { @page { size: A4 landscape; margin: 8mm; } }' : '@media print { @page { size: A4 portrait; margin: 10mm; } }';
+            pageStyle.textContent = currentPrintLandscape ? '@media print { @page { size: A4 landscape; margin: 0; } }' : '@media print { @page { size: A4 portrait; margin: 0; } }';
             const bodyWrapped = currentPrintLandscape ? `<div class="print-landscape">${innerHtml}</div>` : innerHtml;
             const fullHtml = buildPrintDocHeader(title) + bodyWrapped;
             const paper = document.getElementById('printPreviewPaper');
-            if (paper) paper.style.maxWidth = currentPrintLandscape ? '297mm' : '210mm';
-            document.getElementById('printContainer').innerHTML = fullHtml;
-            if (paper) paper.innerHTML = fullHtml;
+            const pc = document.getElementById('printContainer');
+            if (paper) {
+                paper.style.maxWidth = currentPrintLandscape ? '297mm' : '210mm';
+                paper.innerHTML = fullHtml;
+            }
             document.getElementById('printPreviewModal').style.display = 'flex';
+
+            // Önizleme, Yazdır ve PDF Kaydet çıktılarının birebir aynı olması için sayfaları tek kaynaktan üret
+            lastRenderedPdfCache = null;
+            try {
+                const rendered = renderPdfPagesFromEl(paper);
+                lastRenderedPdfCache = rendered;
+                const pageImgsHtml = rendered.pages.map((c, idx) => {
+                    const dataUrl = c.toDataURL('image/jpeg', 0.92);
+                    return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" style="width:100%; height:auto; display:block; background:#fff;${idx < rendered.pages.length - 1 ? ' margin-bottom:14px; box-shadow:0 2px 8px rgba(15,23,42,0.18);' : ''}" />`;
+                }).join('');
+                if (paper) paper.innerHTML = pageImgsHtml;
+                if (pc) pc.innerHTML = rendered.pages.map((c, idx) => {
+                    const dataUrl = c.toDataURL('image/jpeg', 0.92);
+                    return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" />`;
+                }).join('');
+            } catch (e) {
+                if (pc) pc.innerHTML = fullHtml;
+            }
         }
 
         function closePrintPreview() {
@@ -9070,8 +9103,7 @@ function editPersonelModal(prsId) {
 </html>`;
         }
 
-        function generatePdfBlobFromPreview() {
-            const paperEl = document.getElementById('printPreviewPaper');
+        function renderPdfPagesFromEl(paperEl) {
             const titleText = currentPrintTitle || 'AS_YAPI_BELGE';
             const isLand = Boolean(paperEl && paperEl.querySelector('.print-landscape')) || currentPrintLandscape;
             const W = isLand ? 1754 : 1240, H = isLand ? 1240 : 1754;
@@ -9139,37 +9171,37 @@ function editPersonelModal(prsId) {
 
                 const compName = (db.sirket.unvan || db.sirket.kisaAd || 'AS YAPI MARKET');
                 const docTitleStr = titleText.replace(/_+/g, ' ').trim();
-                const maxLeftW = (W - M - textStartX) * 0.56;
-                const maxRightW = (W - M - textStartX) * 0.40;
+                const maxLeftW = (W - M - textStartX) * 0.52;
+                const maxRightW = (W - M - textStartX) * 0.42;
 
                 ctx.fillStyle = '#1e3a8a';
                 let compSize = 20;
                 ctx.font = `bold ${compSize}px "Segoe UI", Arial, sans-serif`;
-                while (compSize > 13 && ctx.measureText(compName).width > maxLeftW) {
+                while (compSize > 11 && ctx.measureText(compName).width > maxLeftW) {
                     compSize--;
                     ctx.font = `bold ${compSize}px "Segoe UI", Arial, sans-serif`;
                 }
                 ctx.textAlign = 'left';
-                ctx.fillText(compName, textStartX, p.y + 20);
+                ctx.fillText(compName, textStartX, p.y + 20, maxLeftW);
 
                 ctx.fillStyle = '#475569';
                 ctx.font = '13px "Segoe UI", Arial, sans-serif';
                 const sub = `${db.sirket.adres ? db.sirket.adres + ' | ' : ''}Tel: ${db.sirket.telefon || '-'}${db.sirket.vergiDairesi ? ' | V.D.: ' + db.sirket.vergiDairesi : ''}`;
                 let subDraw = sub;
-                while (subDraw.length > 20 && ctx.measureText(subDraw).width > maxLeftW + 40) {
+                while (subDraw.length > 20 && ctx.measureText(subDraw).width > maxLeftW + 24) {
                     subDraw = subDraw.slice(0, -4) + '...';
                 }
-                ctx.fillText(subDraw, textStartX, p.y + 42);
+                ctx.fillText(subDraw, textStartX, p.y + 42, maxLeftW + 24);
 
                 ctx.fillStyle = '#0f172a';
                 let titleSize = 18;
                 ctx.font = `bold ${titleSize}px "Segoe UI", Arial, sans-serif`;
-                while (titleSize > 12 && ctx.measureText(docTitleStr).width > maxRightW) {
+                while (titleSize > 11 && ctx.measureText(docTitleStr).width > maxRightW) {
                     titleSize--;
                     ctx.font = `bold ${titleSize}px "Segoe UI", Arial, sans-serif`;
                 }
                 ctx.textAlign = 'right';
-                ctx.fillText(docTitleStr, W - M, p.y + 20);
+                ctx.fillText(docTitleStr, W - M, p.y + 20, maxRightW);
                 ctx.fillStyle = '#475569';
                 ctx.font = '13px "Segoe UI", Arial, sans-serif';
                 ctx.fillText('Tarih: ' + fmtDateTR(todayStr()), W - M, p.y + 42);
@@ -9208,9 +9240,10 @@ function editPersonelModal(prsId) {
                         return s;
                     }), 1);
 
-                    const colWidths = new Array(maxCols).fill(isSub ? 70 : 80);
+                    const colWidths = new Array(maxCols).fill(isSub ? 64 : (maxCols >= 8 ? 62 : 78));
                     const isNumCol = new Array(maxCols).fill(false);
-                    const fBase = isSub ? 12 : 14;
+                    const fBase = isSub ? 11.5 : (maxCols >= 9 ? 11.5 : (maxCols >= 8 ? 12.5 : 14));
+                    const maxColCap = maxCols >= 8 ? 175 : 260;
                     curP.ctx.font = `bold ${fBase}px "Segoe UI", Arial, sans-serif`;
                     directRows.forEach(tr => {
                         if (tr.classList.contains('sub-wrap-row')) return;
@@ -9219,12 +9252,12 @@ function editPersonelModal(prsId) {
                             const span = Number(c.getAttribute('colspan')) || 1;
                             if (span === 1 && ci < maxCols) {
                                 const txt = c.innerText.replace(/\s+/g, ' ').trim();
-                                const w = curP.ctx.measureText(txt).width + 16;
+                                const w = curP.ctx.measureText(txt).width + 14;
                                 if (c.classList.contains('text-right')) {
                                     isNumCol[ci] = true;
-                                    colWidths[ci] = Math.max(colWidths[ci], Math.min(w, 260));
+                                    colWidths[ci] = Math.max(colWidths[ci], Math.min(w, maxColCap));
                                 } else {
-                                    colWidths[ci] = Math.max(colWidths[ci], Math.min(w, 260));
+                                    colWidths[ci] = Math.max(colWidths[ci], Math.min(w, maxColCap));
                                 }
                             }
                             ci += span;
@@ -9276,8 +9309,8 @@ function editPersonelModal(prsId) {
                             return wrapText(curP.ctx, txt, cellSpansW[idx] - 12);
                         });
                         const maxLines = Math.max(...cellLines.map(cl => cl.length), 1);
-                        const lineH = isSub ? 15 : 18;
-                        const rowH = maxLines * lineH + (isSub ? 7 : 10);
+                        const lineH = isSub ? 14.5 : (maxCols >= 8 ? 16 : 18);
+                        const rowH = maxLines * lineH + (isSub ? 7 : 9);
                         ensureSpace(rowH);
 
                         let x = leftX;
@@ -9475,6 +9508,13 @@ function editPersonelModal(prsId) {
                 fCtx.restore();
             });
 
+            return { pages, W, H, pdfW, pdfH, isLand };
+        }
+
+        function generatePdfBlobFromPreview() {
+            const rendered = lastRenderedPdfCache || renderPdfPagesFromEl(document.getElementById('printPreviewPaper'));
+            const { pages, W, H, pdfW, pdfH } = rendered;
+
             // Build valid multi-page PDF-1.4 with embedded JPEG images
             const parts = [];
             let byteLen = 0;
@@ -9531,6 +9571,20 @@ function editPersonelModal(prsId) {
             return new Blob(parts, { type: 'application/pdf' });
         }
 
+        function syncPrintContainerWithRenderedPages() {
+            const pc = document.getElementById('printContainer');
+            if (!pc) return;
+            if (lastRenderedPdfCache && lastRenderedPdfCache.pages && lastRenderedPdfCache.pages.length) {
+                pc.innerHTML = lastRenderedPdfCache.pages.map((c, idx) => {
+                    const dataUrl = c.toDataURL('image/jpeg', 0.92);
+                    return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" />`;
+                }).join('');
+            } else {
+                const paperHtml = document.getElementById('printPreviewPaper')?.innerHTML || '';
+                if (paperHtml) pc.innerHTML = paperHtml;
+            }
+        }
+
         function printDirectFromPreview() {
             const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
             const isStandalone = Boolean(window.navigator.standalone) || window.matchMedia('(display-mode: standalone)').matches;
@@ -9539,9 +9593,8 @@ function editPersonelModal(prsId) {
                 shareOrOpenPrintDoc();
                 return;
             }
+            syncPrintContainerWithRenderedPages();
             if (isIOS) {
-                const paperHtml = document.getElementById('printPreviewPaper')?.innerHTML || '';
-                document.getElementById('printContainer').innerHTML = paperHtml;
                 const modal = document.getElementById('printPreviewModal');
                 if (modal) modal.style.display = 'none';
                 const restoreModal = () => {
@@ -9553,9 +9606,6 @@ function editPersonelModal(prsId) {
                 setTimeout(restoreModal, 1200);
                 return;
             }
-            const paperHtml = document.getElementById('printPreviewPaper')?.innerHTML || '';
-            const pc = document.getElementById('printContainer');
-            if (pc && paperHtml) pc.innerHTML = paperHtml;
             try {
                 window.focus();
                 window.print();
@@ -10060,7 +10110,7 @@ function editPersonelModal(prsId) {
                     const filterInfo = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama / Tarih Filtresi:</strong> ${escHtml(fCe.q || 'Tüm Açıklamalar')} | Tarih: ${fmtDateTR(fCe.start) || 'Başlangıç'} - ${fmtDateTR(fCe.end) || 'Bugün'}</div>`;
                     const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
                     const footer = `<div class="tot-footer"><span>FİLTRE GENEL TOPLAMI (${allMatchingMovs.length} İşlem)</span><span>Borç: ${fmtMoney(topB)} &nbsp;|&nbsp; Alacak: ${fmtMoney(topA)}</span></div>`;
-                    triggerPrintHtml(detailed ? 'DETAYLI CARİ HAREKET EKSTRESİ' : 'CARİ HAREKET & ÖDEME ARAMA RAPORU', `${filterInfo}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th><th>Cari Unvanı</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç / Ödeme</th><th class="text-right">Alacak / Tahsilat</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, detailed);
+                    triggerPrintHtml(detailed ? 'DETAYLI CARİ HAREKET EKSTRESİ' : 'CARİ HAREKET & ÖDEME ARAMA RAPORU', `${filterInfo}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th><th>Cari Unvanı</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç / Ödeme</th><th class="text-right">Alacak / Tahsilat</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, false);
                 } else {
                     const rows = filteredCariler.map(c => {
                         const s = calcCariSummary(c.id);
@@ -10086,7 +10136,7 @@ function editPersonelModal(prsId) {
                 const info = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Cari Hesap:</strong> ${escHtml(c.unvan)} (${escHtml(c.id)}) | Tel: ${escHtml(c.telefon)} | <strong>Güncel Net Bakiye:</strong> ${fmtMoney(Math.abs(sum.bakiye))} ${sum.bakiye>0?'(BORÇLU)':sum.bakiye<0?'(ALACAKLI)':''}${hasDetailFilter ? `<br><strong>Filtre Toplamı:</strong> Borç: ${fmtMoney(filtB)} | Alacak: ${fmtMoney(filtA)}` : ''}</div>`;
                 const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
                 const footer = `<div class="tot-footer"><span>LİSTELENEN HAREKET TOPLAMI</span><span>Borç: ${fmtMoney(filtB)} &nbsp;|&nbsp; Alacak: ${fmtMoney(filtA)} &nbsp;|&nbsp; Net Bakiye: ${fmtMoney(Math.abs(filtB-filtA))}</span></div>`;
-                triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}CARİ HESAP EKSTRESİ - ${c.unvan}`, `${info}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, detailed);
+                triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}CARİ HESAP EKSTRESİ - ${c.unvan}`, `${info}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, false);
             }
         }
 
@@ -10126,7 +10176,7 @@ function editPersonelModal(prsId) {
             const extraTh = detailed ? '<th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
             const openSpan = detailed ? 10 : 8;
             const footer = `<div class="tot-footer"><span>FİLTRE / DÖNEM GENEL TOPLAMI (${list.length} İşlem)</span><span>Giren: +${fmtMoney(gTop)} &nbsp;|&nbsp; Çıkan: -${fmtMoney(cTop)} &nbsp;|&nbsp; Bakiye: ${fmtMoney(run)}</span></div>`;
-            triggerPrintHtml(detailed ? 'DETAYLI KASA HAREKETLERİ & BAKİYE EKSTRESİ' : 'KASA HAREKETLERİ & BAKİYE EKSTRESİ', `${filterNote}<table class="erp-main"><thead><tr><th>Tarih</th><th>Belge</th><th>Kasa</th><th>Tür</th><th>Cari</th>${extraTh}<th>Açıklama</th><th class="text-right">Giren (+)</th><th class="text-right">Çıkan (-)</th><th class="text-right">Bakiye</th></tr></thead><tbody><tr class="parent-row"><td colspan="${openSpan}" class="font-bold">Dönem Başı Açılış Bakiyesi</td><td class="text-right font-bold">${fmtMoney(acilis)}</td></tr>${rows}</tbody></table>${footer}`, detailed);
+            triggerPrintHtml(detailed ? 'DETAYLI KASA HAREKETLERİ & BAKİYE EKSTRESİ' : 'KASA HAREKETLERİ & BAKİYE EKSTRESİ', `${filterNote}<table class="erp-main"><thead><tr><th>Tarih</th><th>Belge</th><th>Kasa</th><th>Tür</th><th>Cari</th>${extraTh}<th>Açıklama</th><th class="text-right">Giren (+)</th><th class="text-right">Çıkan (-)</th><th class="text-right">Bakiye</th></tr></thead><tbody><tr class="parent-row"><td colspan="${openSpan}" class="font-bold">Dönem Başı Açılış Bakiyesi</td><td class="text-right font-bold">${fmtMoney(acilis)}</td></tr>${rows}</tbody></table>${footer}`, false);
         }
 
         function printMevcutStok() {
@@ -10171,7 +10221,7 @@ function editPersonelModal(prsId) {
             const cariBaslik = fSh.cariId !== 'ALL' ? (db.cariler.find(c => c.id === fSh.cariId)?.unvan || '') : 'TÜM CARİLER';
             const extraTh = detailed ? '<th>Barkod</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
             const footer = `<div class="tot-footer"><span>GENEL TOPLAM (${list.length} İade Hareketi)</span><span>Miktar: ${topMiktar} Birim &nbsp;|&nbsp; Toplam: ${fmtMoney(topTutar)}</span></div>`;
-            triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}STOK İADE EKSTRESİ (${cariBaslik})`, `<table class="erp-main"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Tür</th><th>Malzeme Adı</th>${extraTh}<th>Cari</th><th>Açıklama</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, detailed);
+            triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}STOK İADE EKSTRESİ (${cariBaslik})`, `<table class="erp-main"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Tür</th><th>Malzeme Adı</th>${extraTh}<th>Cari</th><th>Açıklama</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
         }
 
         function printStokHareketEkstre(tip, detailed = false) {
@@ -10232,7 +10282,7 @@ function editPersonelModal(prsId) {
                 : (isGiris ? 'STOK GİRİŞ EKSTRESİ' : 'STOK ÇIKIŞ EKSTRESİ');
             const filterNote = fSh.q ? `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama Filtresi:</strong> "${escHtml(fSh.q)}"</div>` : '';
             const footer = `<div class="tot-footer"><span>GENEL TOPLAM (${list.length} Hareket)</span><span>Miktar: ${topMiktar} Birim &nbsp;|&nbsp; Toplam: ${fmtMoney(topTutar)}</span></div>`;
-            triggerPrintHtml(title, `${filterNote}<table class="erp-main"><thead><tr><th>Tarih</th><th>İrsaliye No</th><th>Cari</th>${extraTh}<th>Açıklama</th><th class="text-right">Fiş Toplamı</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, detailed);
+            triggerPrintHtml(title, `${filterNote}<table class="erp-main"><thead><tr><th>Tarih</th><th>İrsaliye No</th><th>Cari</th>${extraTh}<th>Açıklama</th><th class="text-right">Fiş Toplamı</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, false);
         }
 
         function printBarkodEtiket(stokId) {
@@ -10282,7 +10332,7 @@ function editPersonelModal(prsId) {
                 return `<tr class="parent-row ${sh.tip === 'GIRIS' ? 'row-stok-giris' : 'row-stok-cikis'}"><td style="white-space:nowrap;">${escHtml(fmtDateTR(sh.tarih))}</td><td>${escHtml(sh.belgeNo)}</td><td><span class="badge-prj">${escHtml(p ? p.ad : sh.projeId)}</span></td><td>${yonTxt}</td><td class="font-bold">${escHtml(s ? s.ad : sh.stokId)}</td><td>${escHtml(c ? c.unvan : '-')}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s ? s.birim : '')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
             }).join('');
             const footer = `<div class="tot-footer"><span>PROJE MALZEME ÖZETİ (${shList.length} Hareket)</span><span>Gelen: ${fmtMoney(topGiris)} &nbsp;|&nbsp; Giden: ${fmtMoney(topCikis)}</span></div>`;
-            triggerPrintHtml('PROJE / ŞANTİYE GELEN & GİDEN MALZEME EKSTRESİ', `<table class="erp-main"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Proje / Şantiye</th><th>Yön</th><th>Malzeme</th><th>İlgili Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, true);
+            triggerPrintHtml('PROJE / ŞANTİYE GELEN & GİDEN MALZEME EKSTRESİ', `<table class="erp-main"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Proje / Şantiye</th><th>Yön</th><th>Malzeme</th><th>İlgili Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
         }
 
         function printProjeEkstre(detailed = false) {
@@ -10311,7 +10361,7 @@ function editPersonelModal(prsId) {
             }).join('');
             const extraTh = detailed ? '<th>Proje Kodu</th><th>Kaynak (Kasa / Stok)</th><th>Kullanıcı</th>' : '';
             const footer = `<div class="tot-footer"><span>PROJE GENEL ÖZETİ (${filtered.length} Kayıt)</span><span>Gelir: +${fmtMoney(topGelir)} &nbsp;|&nbsp; Gider: -${fmtMoney(topGider)} &nbsp;|&nbsp; Net: ${fmtMoney(topGelir - topGider)}</span></div>`;
-            triggerPrintHtml(detailed ? 'DETAYLI PROJE & TAŞERON GELİR-GİDER EKSTRESİ' : 'PROJE & TAŞERON GELİR-GİDER EKSTRESİ', `<table class="erp-main"><thead><tr><th>Tarih</th>${extraTh}<th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, detailed);
+            triggerPrintHtml(detailed ? 'DETAYLI PROJE & TAŞERON GELİR-GİDER EKSTRESİ' : 'PROJE & TAŞERON GELİR-GİDER EKSTRESİ', `<table class="erp-main"><thead><tr><th>Tarih</th>${extraTh}<th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
         }
 
         function printTeklifBelge(id) {
