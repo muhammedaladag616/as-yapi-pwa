@@ -847,6 +847,34 @@
             background: #e2e8f0 !important;
             font-weight: 700;
         }
+        table.print-table th.text-right, table.print-table td.text-right {
+            white-space: nowrap !important;
+            width: 1%;
+            font-variant-numeric: tabular-nums;
+        }
+        .print-sub {
+            display: block;
+            font-size: 9px;
+            color: #475569;
+            margin-top: 2px;
+            font-weight: 400;
+        }
+        table.erp-main { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-top: 4px; }
+        table.erp-main > thead > tr > th { background: #1e3a8a !important; color: #ffffff !important; padding: 5px 6px; text-align: left; font-weight: 700; border: 1px solid #1e3a8a; }
+        table.erp-main > thead > tr > th.text-right { white-space: nowrap !important; width: 1%; }
+        table.erp-main > tbody > tr > th { background: #f1f5f9 !important; border: 1px solid #cbd5e1; padding: 5px 6px; font-weight: 700; color: #0f172a; text-align: left; }
+        table.erp-main > tbody > tr > td { background: #ffffff; border: 1px solid #cbd5e1; padding: 5px 6px; color: #0f172a; }
+        table.erp-main > tbody > tr > td.text-right { white-space: nowrap !important; width: 1%; font-variant-numeric: tabular-nums; }
+        table.erp-main > tbody > tr.parent-row > td { background: #f1f5f9 !important; border: 1px solid #cbd5e1; padding: 5px 6px; font-weight: 700; color: #0f172a; }
+        table.erp-main > tbody > tr.parent-row > td.text-right { white-space: nowrap !important; width: 1%; font-variant-numeric: tabular-nums; }
+        table.erp-main > tbody > tr.sub-wrap-row > td { background: #ffffff !important; border: 1px solid #cbd5e1; padding: 4px 8px 7px 22px; }
+        table.erp-sub { width: 100%; border-collapse: collapse; font-size: 9.8px; background: #ffffff; }
+        table.erp-sub th { background: #e2e8f0 !important; color: #334155 !important; padding: 3px 6px; text-align: left; border-bottom: 1px solid #94a3b8; font-weight: 700; }
+        table.erp-sub td { padding: 3px 6px; border-bottom: 1px dashed #cbd5e1; color: #1e293b; }
+        table.erp-sub tr:last-child td { border-bottom: none; }
+        table.erp-sub th.text-right, table.erp-sub td.text-right { white-space: nowrap !important; width: 1%; font-variant-numeric: tabular-nums; }
+        .tot-footer { margin-top: 8px; background: #1e3a8a !important; color: #ffffff !important; padding: 7px 10px; font-size: 11px; font-weight: 800; display: flex; justify-content: space-between; border-radius: 3px; flex-wrap: wrap; gap: 6px; }
+        .badge-prj { display: inline-block; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 1px 5px; border-radius: 3px; font-size: 9.5px; font-weight: 700; }
         .barcode-grid {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
@@ -1231,7 +1259,7 @@
                 <polygon points="18,90 18,34 54,20 54,90" fill="none" stroke="#ffffff" stroke-width="3.5"/>
                 <polygon points="36,82 36,16 78,30 78,82" fill="none" stroke="#dbeafe" stroke-width="3.5"/>
                 <polygon points="56,94 56,24 98,12 98,94" fill="none" stroke="#93c5fd" stroke-width="3.5"/>
-                <text x="60" y="111" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="13" fill="#ffffff">AS YAPI</text>
+                <text x="60" y="111" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" font-size="13" fill="#ffffff">AS YAPI</text>
             </svg>`;
             const iconDataUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(pwaIconSvg)));
 
@@ -2930,6 +2958,13 @@ db = {
             return `${d.getFullYear()}-${m}-${day}`;
         }
 
+        function fmtDateTR(val) {
+            const s = String(val || '').trim();
+            const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+            if (m) return `${m[3]}.${m[2]}.${m[1]}${m[4] || ''}`;
+            return s;
+        }
+
         function showToast(msg, isErr = false) {
             const el = document.getElementById('toastMsg');
             el.textContent = msg;
@@ -2946,7 +2981,19 @@ db = {
             return DEFAULT_LOGO_SVG;
         }
 
+        window._cachedLogoImg = null;
+        function syncCachedLogoImg() {
+            if (db && db.sirket && db.sirket.customLogoDataUrl) {
+                const img = new Image();
+                img.onload = () => { window._cachedLogoImg = img; };
+                img.src = db.sirket.customLogoDataUrl;
+            } else {
+                window._cachedLogoImg = null;
+            }
+        }
+
         function refreshBrandUI() {
+            syncCachedLogoImg();
             document.getElementById('headerLogoBox').innerHTML = getLogoHtml(38);
             document.getElementById('headerCompanyTitle').textContent = `${db.sirket.kisaAd} - CARİ HESAPLAR ${db.sirket.calismaYili}`;
             document.getElementById('headerCompanySub').textContent = `${db.sirket.unvan} | Tel: ${db.sirket.telefon}`;
@@ -4183,7 +4230,7 @@ db = {
 
                         const mRows = allMatchingMovs.map(m => `
                             <tr>
-                                <td>${escHtml(m.tarih)}</td>
+                                <td>${escHtml(fmtDateTR(m.tarih))}</td>
                                 <td class="font-bold">${escHtml(m.cariUnvan)}</td>
                                 <td class="font-bold">${escHtml(m.belgeNo)}</td>
                                 <td>${escHtml(m.tur)}</td>
@@ -4298,7 +4345,7 @@ db = {
 
                     const mRows = movs.map(m => `
                         <tr>
-                            <td>${escHtml(m.tarih)}</td>
+                            <td>${escHtml(fmtDateTR(m.tarih))}</td>
                             <td class="font-bold">${escHtml(m.belgeNo)}</td>
                             <td>${escHtml(m.tur)}</td>
                             <td>${escHtml(m.aciklama)}</td>
@@ -4751,7 +4798,7 @@ db = {
                                         const cObj = db.cariler.find(c => c.id === kh.cariId);
                                         const pObj = db.projeler.find(p => p.id === kh.projeId);
                                         return `<tr>
-                                            <td>${escHtml(kh.tarih)}</td>
+                                            <td>${escHtml(fmtDateTR(kh.tarih))}</td>
                                             <td class="font-bold">${escHtml(kh.belgeNo)}</td>
                                             <td>${escHtml(kObj ? kObj.ad : kh.kasaId)}</td>
                                             <td><span class="badge badge-blue">${escHtml(kh.odemeTuru)}</span></td>
@@ -4885,7 +4932,7 @@ db = {
                     runBal = Math.round(runBal * 100) / 100;
                     return `
                         <tr>
-                            <td>${escHtml(kh.tarih)}</td>
+                            <td>${escHtml(fmtDateTR(kh.tarih))}</td>
                             <td class="font-bold">${escHtml(kh.belgeNo)}</td>
                             <td>${escHtml(kObj ? kObj.ad : kh.kasaId)}</td>
                             <td><span class="badge ${kh.tip === 'GIRIS' ? 'badge-green' : 'badge-red'}">${kh.tip === 'GIRIS' ? 'GİRİŞ (+)' : 'ÇIKIŞ (-)'}</span></td>
@@ -5668,7 +5715,7 @@ db = {
                                         const ozetTxt = irs.kalemSayisi > 1 ? `${irs.ilkUrun} (+${irs.kalemSayisi - 1} kalem daha)` : irs.ilkUrun;
                                         const yonTxt = irs.isIade ? (irs.tip === 'GIRIS' ? '↩️ Satış İadesi (+)' : '↩️ Alış İadesi (-)') : (irs.tip === 'GIRIS' ? '🟢 GİRİŞ' : '🔴 ÇIKIŞ');
                                         return `<tr class="${irs.tip==='GIRIS'?'row-stok-giris':'row-stok-cikis'}">
-                                            <td>${escHtml(irs.tarih)}</td>
+                                            <td>${escHtml(fmtDateTR(irs.tarih))}</td>
                                             <td class="font-bold">${escHtml(irs.belgeNo)} <span class="badge badge-blue">${irs.kalemSayisi} Kalem</span></td>
                                             <td class="font-bold">${yonTxt}</td>
                                             <td class="font-bold">${escHtml(ozetTxt)}</td>
@@ -5778,7 +5825,7 @@ db = {
                     const iadeYon = sh.tip === 'GIRIS' ? '<span class="badge badge-green">Satış İadesi (Giriş)</span>' : '<span class="badge badge-red">Alış İadesi (Çıkış)</span>';
                     return `
                         <tr class="${sh.tip === 'GIRIS' ? 'row-stok-giris' : 'row-stok-cikis'}">
-                            <td>${escHtml(sh.tarih)}</td>
+                            <td>${escHtml(fmtDateTR(sh.tarih))}</td>
                             <td class="font-bold">${escHtml(sh.belgeNo)}</td>
                             <td>${iadeYon}</td>
                             <td class="font-bold">${escHtml(s ? s.ad : sh.stokId)}</td>
@@ -5862,7 +5909,7 @@ db = {
                     const kalemAdedi = irsaliyeCounts[sh.belgeNo] || 1;
                     return `
                         <tr class="${isGiris ? 'row-stok-giris' : 'row-stok-cikis'}">
-                            <td>${escHtml(sh.tarih)}</td>
+                            <td>${escHtml(fmtDateTR(sh.tarih))}</td>
                             <td class="font-bold">
                                 ${escHtml(sh.belgeNo)}
                                 ${kalemAdedi > 1 ? `<span class="badge badge-blue" title="Bu irsaliyede toplam ${kalemAdedi} farklı ürün kalemi var">${kalemAdedi} Kalem</span>` : ''}
@@ -6454,7 +6501,7 @@ db = {
                     else topGider += amt;
                     return `
                         <tr>
-                            <td>${escHtml(pg.tarih)}</td>
+                            <td>${escHtml(fmtDateTR(pg.tarih))}</td>
                             <td class="font-bold">${escHtml(p ? p.kod + ' - ' + p.ad : pg.projeId)}</td>
                             <td><span class="badge ${yon === 'GELIR' ? 'badge-green' : 'badge-red'}">${yon === 'GELIR' ? '🟢 GELİR / HAKEDİŞ' : '🔴 GİDER / MALİYET'}</span></td>
                             <td><span class="badge badge-blue">${escHtml(pg.kategori)}</span></td>
@@ -6548,7 +6595,7 @@ db = {
                         : (sh.tip === 'GIRIS' ? '<span class="badge badge-green">🟢 Gelen Malzeme (Giriş)</span>' : '<span class="badge badge-red">🔴 Giden Malzeme (Çıkış)</span>');
                     return `
                         <tr class="${sh.tip === 'GIRIS' ? 'row-stok-giris' : 'row-stok-cikis'}">
-                            <td>${escHtml(sh.tarih)}</td>
+                            <td>${escHtml(fmtDateTR(sh.tarih))}</td>
                             <td class="font-bold">${escHtml(sh.belgeNo)}</td>
                             <td class="font-bold">${escHtml(p ? p.kod + ' - ' + p.ad : sh.projeId)}</td>
                             <td>${yonBadge}</td>
@@ -7001,7 +7048,7 @@ db = {
                         <tr>
                             <td class="font-bold">${escHtml(t.belgeNo)}</td>
                             <td><span class="badge ${isContract ? 'badge-amber' : 'badge-blue'}">${escHtml(t.tur)}</span></td>
-                            <td>${escHtml(t.tarih)}</td>
+                            <td>${escHtml(fmtDateTR(t.tarih))}</td>
                             <td class="font-bold">${escHtml(c ? c.unvan : t.cariId)}</td>
                             <td class="text-right font-bold">${fmtMoney(t.genelToplam)}</td>
                             <td><span class="badge ${isProcessed ? 'badge-green' : 'badge-amber'}">${escHtml(t.onayDurumu)}</span></td>
@@ -7350,7 +7397,7 @@ db = {
                         <td><span class="badge ${v.tur.includes('Alınan') ? 'badge-green' : 'badge-red'}">${escHtml(v.tur)}</span></td>
                         <td class="font-bold">${escHtml(c ? c.unvan : v.cariId)}</td>
                         <td>${escHtml(v.banka)}</td>
-                        <td>${escHtml(v.vadeTarihi)}</td>
+                        <td>${escHtml(fmtDateTR(v.vadeTarihi))}</td>
                         <td class="text-right font-bold">${fmtMoney(v.tutar)}</td>
                         <td>
                             <select class="win-select" style="width:auto; padding:2px 5px; font-weight:700; color:${isDone ? '#15803d' : isProblem ? '#b91c1c' : '#92400e'};" onchange="updateVadeliDurum('${v.id}', this.value)">
@@ -7412,10 +7459,10 @@ db = {
             const rows = list.map(v => {
                 const c = db.cariler.find(x => x.id === v.cariId);
                 topTutar += Number(v.tutar) || 0;
-                return `<tr><td>${escHtml(v.evrakNo)}</td><td>${escHtml(v.tur)}</td><td class="font-bold">${escHtml(c ? c.unvan : v.cariId)}</td><td>${escHtml(v.banka)}</td><td>${escHtml(v.vadeTarihi)}</td><td>${escHtml(v.durum)}</td><td class="text-right font-bold">${fmtMoney(v.tutar)}</td></tr>`;
+                return `<tr><td>${escHtml(v.evrakNo)}</td><td>${escHtml(v.tur)}</td><td class="font-bold">${escHtml(c ? c.unvan : v.cariId)}</td><td>${escHtml(v.banka)}</td><td>${escHtml(fmtDateTR(v.vadeTarihi))}</td><td>${escHtml(v.durum)}</td><td class="text-right font-bold">${fmtMoney(v.tutar)}</td></tr>`;
             }).join('');
             const title = tabMode === 'verilen' ? 'VERİLEN / ÖDENEN ÇEK VE SENET EKSTRESİ' : (tabMode === 'alinan' ? 'ALINAN ÇEK VE SENET EKSTRESİ' : 'VADELİ ÇEK / SENET PORTFÖY EKSTRESİ');
-            triggerPrintHtml(title, `<table class="print-table"><thead><tr><th>Evrak No</th><th>Tür</th><th>Kime / Kimden (Cari)</th><th>Banka / Şube</th><th>Vade / İşlem Tarihi</th><th>Durum</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="6">TOPLAM (${list.length} Evrak)</td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
+            triggerPrintHtml(title, `<table class="erp-main"><thead><tr><th>Evrak No</th><th>Tür</th><th>Kime / Kimden (Cari)</th><th>Banka / Şube</th><th>Vade / İşlem Tarihi</th><th>Durum</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="6">TOPLAM (${list.length} Evrak)</td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
         }
 
         function updateVadeliDurum(vdId, yeniDurum) {
@@ -7626,7 +7673,7 @@ db = {
                     const movs = db.personelHareketleri.filter(ph => ph.personelId === selectedPersonelId);
                     const mRows = movs.map(ph => `
                         <tr>
-                            <td>${escHtml(ph.tarih)}</td>
+                            <td>${escHtml(fmtDateTR(ph.tarih))}</td>
                             <td><span class="badge ${ph.tip==='TAHAKKUK'?'badge-green':'badge-red'}">${ph.tip==='TAHAKKUK'?'MAAŞ HAK EDİŞİ (+)':'MAAŞ / AVANS ÖDEMESİ (-)'}</span></td>
                             <td>${escHtml(ph.aciklama)}</td>
                             <td class="text-right amt-pos">${ph.tip==='TAHAKKUK' ? '+' + fmtMoney(ph.tutar) : '-'}</td>
@@ -8163,7 +8210,7 @@ function editPersonelModal(prsId) {
                     const isPending = t.durum === 'Bekliyor';
                     return `
                         <tr>
-                            <td>${escHtml(t.tarih)}</td>
+                            <td>${escHtml(fmtDateTR(t.tarih))}</td>
                             <td class="font-bold">${escHtml(t.talepEdenAd)} (${escHtml(t.talepEden)})</td>
                             <td><span class="badge badge-blue">${escHtml(t.kategori)}</span></td>
                             <td><span class="badge ${t.islemTipi === 'SIL' ? 'badge-red' : 'badge-amber'}">${escHtml(t.islemTipi)}</span></td>
@@ -8931,17 +8978,29 @@ function editPersonelModal(prsId) {
                     </div>
                     <div style="text-align:right;">
                         <div style="font-size:13px; font-weight:800; color:#0f172a;">${escHtml(docTitle)}</div>
-                        <div style="font-size:10px; color:#475569;">Tarih: ${todayStr()}</div>
+                        <div style="font-size:10px; color:#475569;">Tarih: ${fmtDateTR(todayStr())}</div>
                     </div>
                 </div>
             `;
         }
 
-        function triggerPrintHtml(title, innerHtml) {
+        let currentPrintLandscape = false;
+        function triggerPrintHtml(title, innerHtml, landscape = false) {
+            currentPrintLandscape = Boolean(landscape);
             currentPrintTitle = title.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]/g, '_');
-            const fullHtml = buildPrintDocHeader(title) + innerHtml;
+            let pageStyle = document.getElementById('dynamicPageOrientation');
+            if (!pageStyle) {
+                pageStyle = document.createElement('style');
+                pageStyle.id = 'dynamicPageOrientation';
+                document.head.appendChild(pageStyle);
+            }
+            pageStyle.textContent = currentPrintLandscape ? '@media print { @page { size: A4 landscape; margin: 8mm; } }' : '@media print { @page { size: A4 portrait; margin: 10mm; } }';
+            const bodyWrapped = currentPrintLandscape ? `<div class="print-landscape">${innerHtml}</div>` : innerHtml;
+            const fullHtml = buildPrintDocHeader(title) + bodyWrapped;
+            const paper = document.getElementById('printPreviewPaper');
+            if (paper) paper.style.maxWidth = currentPrintLandscape ? '297mm' : '210mm';
             document.getElementById('printContainer').innerHTML = fullHtml;
-            document.getElementById('printPreviewPaper').innerHTML = fullHtml;
+            if (paper) paper.innerHTML = fullHtml;
             document.getElementById('printPreviewModal').style.display = 'flex';
         }
 
@@ -8963,15 +9022,34 @@ function editPersonelModal(prsId) {
     table.print-table { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-top: 6px; }
     table.print-table th, table.print-table td { border: 1px solid #64748b; padding: 5px 6px; }
     table.print-table th { background: #e2e8f0 !important; font-weight: 700; }
+    table.print-table th.text-right, table.print-table td.text-right { white-space: nowrap !important; width: 1%; font-variant-numeric: tabular-nums; }
+    .print-sub { display: block; font-size: 9px; color: #475569; margin-top: 2px; font-weight: 400; }
     .text-right { text-align: right; }
     .text-center { text-align: center; }
     .font-bold { font-weight: 700; }
     .amt-pos { color: #15803d; font-weight: 700; }
     .amt-neg { color: #b91c1c; font-weight: 700; }
+    table.erp-main { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-top: 4px; }
+    table.erp-main > thead > tr > th { background: #1e3a8a !important; color: #ffffff !important; padding: 5px 6px; text-align: left; font-weight: 700; border: 1px solid #1e3a8a; }
+    table.erp-main > thead > tr > th.text-right { white-space: nowrap !important; width: 1%; }
+    table.erp-main > tbody > tr > th { background: #f1f5f9 !important; border: 1px solid #cbd5e1; padding: 5px 6px; font-weight: 700; color: #0f172a; text-align: left; }
+        table.erp-main > tbody > tr > td { background: #ffffff; border: 1px solid #cbd5e1; padding: 5px 6px; color: #0f172a; }
+        table.erp-main > tbody > tr > td.text-right { white-space: nowrap !important; width: 1%; font-variant-numeric: tabular-nums; }
+        table.erp-main > tbody > tr.parent-row > td { background: #f1f5f9 !important; border: 1px solid #cbd5e1; padding: 5px 6px; font-weight: 700; color: #0f172a; }
+    table.erp-main > tbody > tr.parent-row > td.text-right { white-space: nowrap !important; width: 1%; font-variant-numeric: tabular-nums; }
+    table.erp-main > tbody > tr.sub-wrap-row > td { background: #ffffff !important; border: 1px solid #cbd5e1; padding: 4px 8px 7px 22px; }
+    table.erp-sub { width: 100%; border-collapse: collapse; font-size: 9.8px; background: #ffffff; }
+    table.erp-sub th { background: #e2e8f0 !important; color: #334155 !important; padding: 3px 6px; text-align: left; border-bottom: 1px solid #94a3b8; font-weight: 700; }
+    table.erp-sub td { padding: 3px 6px; border-bottom: 1px dashed #cbd5e1; color: #1e293b; }
+    table.erp-sub tr:last-child td { border-bottom: none; }
+    table.erp-sub th.text-right, table.erp-sub td.text-right { white-space: nowrap !important; width: 1%; font-variant-numeric: tabular-nums; }
+    .tot-footer { margin-top: 8px; background: #1e3a8a !important; color: #ffffff !important; padding: 7px 10px; font-size: 11px; font-weight: 800; display: flex; justify-content: space-between; border-radius: 3px; flex-wrap: wrap; gap: 6px; }
+    .badge-prj { display: inline-block; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 1px 5px; border-radius: 3px; font-size: 9.5px; font-weight: 700; }
     .barcode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .barcode-card { border: 1px dashed #475569; padding: 8px; text-align: center; page-break-inside: avoid; }
     .action-bar { background: #eff6ff; border: 1px solid #93c5fd; padding: 8px 12px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; border-radius: 4px; }
-    @media print { .action-bar { display: none !important; } body { margin: 6mm; } }
+    .print-landscape table.print-table { font-size: 9.2px; }
+    @media print { .action-bar { display: none !important; } body { margin: 6mm; } ${currentPrintLandscape ? '@page { size: A4 landscape; margin: 8mm; }' : '@page { size: A4 portrait; margin: 10mm; }'} }
 </style>
 </head>
 <body>
@@ -8987,7 +9065,9 @@ function editPersonelModal(prsId) {
         function generatePdfBlobFromPreview() {
             const paperEl = document.getElementById('printPreviewPaper');
             const titleText = currentPrintTitle || 'AS_YAPI_BELGE';
-            const W = 1240, H = 1754;
+            const isLand = Boolean(paperEl && paperEl.querySelector('.print-landscape')) || currentPrintLandscape;
+            const W = isLand ? 1754 : 1240, H = isLand ? 1240 : 1754;
+            const pdfW = isLand ? 842 : 595, pdfH = isLand ? 595 : 842;
             const M = 64;
             const CW = W - M * 2;
             const pages = [];
@@ -9023,23 +9103,68 @@ function editPersonelModal(prsId) {
 
             function drawHeader(p) {
                 const ctx = p.ctx;
+                let textStartX = M;
+                if (window._cachedLogoImg && window._cachedLogoImg.complete && window._cachedLogoImg.naturalWidth > 0) {
+                    const lh = 56;
+                    const lw = Math.min(110, Math.round(lh * (window._cachedLogoImg.naturalWidth / window._cachedLogoImg.naturalHeight)));
+                    try { ctx.drawImage(window._cachedLogoImg, M, p.y, lw, lh); textStartX = M + lw + 14; } catch (e) {}
+                } else {
+                    // Varsayılan AS YAPI vektör logosunu çiz
+                    ctx.save();
+                    ctx.translate(M, p.y + 2);
+                    const sc = 0.52;
+                    ctx.scale(sc, sc);
+                    ctx.lineWidth = 3.5;
+                    ctx.strokeStyle = '#3b82f6';
+                    ctx.beginPath(); ctx.moveTo(18,92); ctx.lineTo(18,32); ctx.lineTo(54,18); ctx.lineTo(54,92); ctx.closePath(); ctx.stroke();
+                    ctx.strokeStyle = '#2563eb';
+                    ctx.beginPath(); ctx.moveTo(36,84); ctx.lineTo(36,14); ctx.lineTo(78,28); ctx.lineTo(78,84); ctx.closePath(); ctx.stroke();
+                    ctx.strokeStyle = '#1d4ed8';
+                    ctx.beginPath(); ctx.moveTo(56,96); ctx.lineTo(56,22); ctx.lineTo(98,10); ctx.lineTo(98,96); ctx.closePath(); ctx.stroke();
+                    ctx.fillStyle = '#1d4ed8';
+                    ctx.font = 'bold 14px Georgia, serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('AS YAPI', 60, 110);
+                    ctx.restore();
+                    textStartX = M + 74;
+                }
+
+                const compName = (db.sirket.unvan || db.sirket.kisaAd || 'AS YAPI MARKET');
+                const docTitleStr = titleText.replace(/_+/g, ' ').trim();
+                const maxLeftW = (W - M - textStartX) * 0.56;
+                const maxRightW = (W - M - textStartX) * 0.40;
+
                 ctx.fillStyle = '#1e3a8a';
-                ctx.font = 'bold 26px "Segoe UI", Arial, sans-serif';
+                let compSize = 23;
+                ctx.font = `bold ${compSize}px "Segoe UI", Arial, sans-serif`;
+                while (compSize > 14 && ctx.measureText(compName).width > maxLeftW) {
+                    compSize--;
+                    ctx.font = `bold ${compSize}px "Segoe UI", Arial, sans-serif`;
+                }
                 ctx.textAlign = 'left';
-                ctx.fillText(db.sirket.unvan || 'AS YAPI MARKET', M, p.y + 24);
+                ctx.fillText(compName, textStartX, p.y + 24);
 
                 ctx.fillStyle = '#475569';
-                ctx.font = '18px "Segoe UI", Arial, sans-serif';
-                const sub = `${db.sirket.adres || ''} | Tel: ${db.sirket.telefon || ''}`;
-                ctx.fillText(sub.slice(0, 85), M, p.y + 52);
+                ctx.font = '15px "Segoe UI", Arial, sans-serif';
+                const sub = `${db.sirket.adres ? db.sirket.adres + ' | ' : ''}Tel: ${db.sirket.telefon || '-'}${db.sirket.vergiDairesi ? ' | V.D.: ' + db.sirket.vergiDairesi : ''}`;
+                let subDraw = sub;
+                while (subDraw.length > 20 && ctx.measureText(subDraw).width > maxLeftW + 40) {
+                    subDraw = subDraw.slice(0, -4) + '...';
+                }
+                ctx.fillText(subDraw, textStartX, p.y + 49);
 
                 ctx.fillStyle = '#0f172a';
-                ctx.font = 'bold 22px "Segoe UI", Arial, sans-serif';
+                let titleSize = 20;
+                ctx.font = `bold ${titleSize}px "Segoe UI", Arial, sans-serif`;
+                while (titleSize > 13 && ctx.measureText(docTitleStr).width > maxRightW) {
+                    titleSize--;
+                    ctx.font = `bold ${titleSize}px "Segoe UI", Arial, sans-serif`;
+                }
                 ctx.textAlign = 'right';
-                ctx.fillText(titleText.replace(/_/g, ' ').slice(0, 42), W - M, p.y + 24);
+                ctx.fillText(docTitleStr, W - M, p.y + 24);
                 ctx.fillStyle = '#475569';
-                ctx.font = '18px "Segoe UI", Arial, sans-serif';
-                ctx.fillText('Tarih: ' + todayStr(), W - M, p.y + 52);
+                ctx.font = '15px "Segoe UI", Arial, sans-serif';
+                ctx.fillText('Tarih: ' + fmtDateTR(todayStr()), W - M, p.y + 49);
                 ctx.textAlign = 'left';
 
                 ctx.strokeStyle = '#1e3a8a';
@@ -9048,7 +9173,7 @@ function editPersonelModal(prsId) {
                 ctx.moveTo(M, p.y + 68);
                 ctx.lineTo(W - M, p.y + 68);
                 ctx.stroke();
-                p.y += 92;
+                p.y += 90;
             }
 
             drawHeader(curP);
@@ -9062,97 +9187,258 @@ function editPersonelModal(prsId) {
             }
 
             if (paperEl) {
-                const tables = Array.from(paperEl.querySelectorAll('table'));
-                // Draw non-table intro blocks if present
-                const infoDivs = Array.from(paperEl.children).filter(el =>
-                    !el.classList.contains('print-header') &&
-                    el.tagName !== 'TABLE' &&
-                    !el.querySelector('table')
-                );
-                infoDivs.forEach(div => {
-                    const txtLines = div.innerText.split('\n').map(s => s.trim()).filter(Boolean);
-                    if (!txtLines.length) return;
-                    curP.ctx.font = '19px "Segoe UI", Arial, sans-serif';
-                    const wrapped = [];
-                    txtLines.forEach(l => wrapText(curP.ctx, l, CW - 28).forEach(wl => wrapped.push(wl)));
-                    const boxH = wrapped.length * 28 + 22;
-                    ensureSpace(boxH);
-                    curP.ctx.fillStyle = '#f8fafc';
-                    curP.ctx.strokeStyle = '#cbd5e1';
-                    curP.ctx.lineWidth = 1.5;
-                    curP.ctx.fillRect(M, curP.y, CW, boxH);
-                    curP.ctx.strokeRect(M, curP.y, CW, boxH);
-                    curP.ctx.fillStyle = '#0f172a';
-                    wrapped.forEach((wl, idx) => {
-                        curP.ctx.fillText(wl, M + 14, curP.y + 28 + idx * 28);
-                    });
-                    curP.y += boxH + 16;
-                });
+                function renderPdfTable(tbl, leftX, tableW, isSub = false) {
+                    const directRows = [];
+                    if (tbl.tHead) Array.from(tbl.tHead.rows).forEach(r => directRows.push(r));
+                    Array.from(tbl.tBodies).forEach(tb => Array.from(tb.rows).forEach(r => directRows.push(r)));
+                    if (!directRows.length) return;
 
-                tables.forEach(tbl => {
-                    const rows = Array.from(tbl.querySelectorAll('tr'));
-                    if (!rows.length) return;
-                    const maxCols = Math.max(...rows.map(r => r.querySelectorAll('th, td').length), 1);
-                    const colW = CW / maxCols;
+                    const isErpMain = tbl.classList.contains('erp-main');
+                    const maxCols = Math.max(...directRows.filter(r => !r.classList.contains('sub-wrap-row')).map(r => {
+                        let s = 0;
+                        Array.from(r.cells).forEach(c => s += (Number(c.getAttribute('colspan')) || 1));
+                        return s;
+                    }), 1);
 
-                    rows.forEach(tr => {
-                        const cells = Array.from(tr.querySelectorAll('th, td'));
-                        const isHeader = cells.every(c => c.tagName === 'TH') && cells.length > 1;
-                        curP.ctx.font = isHeader ? 'bold 18px "Segoe UI", Arial, sans-serif' : '18px "Segoe UI", Arial, sans-serif';
-
-                        const cellLines = cells.map(c => {
+                    const colWidths = new Array(maxCols).fill(isSub ? 70 : 80);
+                    const isNumCol = new Array(maxCols).fill(false);
+                    const fBase = isSub ? 15 : 17;
+                    curP.ctx.font = `bold ${fBase}px "Segoe UI", Arial, sans-serif`;
+                    directRows.forEach(tr => {
+                        if (tr.classList.contains('sub-wrap-row')) return;
+                        let ci = 0;
+                        Array.from(tr.cells).forEach(c => {
                             const span = Number(c.getAttribute('colspan')) || 1;
-                            return wrapText(curP.ctx, c.innerText.replace(/\s+/g, ' ').trim(), colW * span - 14);
+                            if (span === 1 && ci < maxCols) {
+                                const txt = c.innerText.replace(/\s+/g, ' ').trim();
+                                const w = curP.ctx.measureText(txt).width + 22;
+                                if (c.classList.contains('text-right')) {
+                                    isNumCol[ci] = true;
+                                    colWidths[ci] = Math.max(colWidths[ci], Math.min(w, 260));
+                                } else {
+                                    colWidths[ci] = Math.max(colWidths[ci], Math.min(w, 260));
+                                }
+                            }
+                            ci += span;
+                        });
+                    });
+
+                    const numSum = colWidths.reduce((s, w, i) => s + (isNumCol[i] ? w : 0), 0);
+                    const txtSum = colWidths.reduce((s, w, i) => s + (!isNumCol[i] ? w : 0), 0);
+                    const availForTxt = Math.max(tableW - numSum, tableW * 0.4);
+                    if (numSum + txtSum > tableW && txtSum > 0) {
+                        const scaleTxt = availForTxt / txtSum;
+                        for (let i = 0; i < maxCols; i++) {
+                            if (!isNumCol[i]) colWidths[i] = Math.max(55, colWidths[i] * scaleTxt);
+                        }
+                    }
+                    const totalW = colWidths.reduce((a, b) => a + b, 0) || tableW;
+                    if (totalW !== tableW) {
+                        const ratio = tableW / totalW;
+                        for (let i = 0; i < maxCols; i++) colWidths[i] *= ratio;
+                    }
+
+                    directRows.forEach(tr => {
+                        if (tr.classList.contains('sub-wrap-row')) {
+                            const subTbl = tr.querySelector('table.erp-sub');
+                            if (subTbl) renderPdfTable(subTbl, leftX + 28, tableW - 28, true);
+                            return;
+                        }
+                        const cells = Array.from(tr.cells);
+                        const isHeader = cells.every(c => c.tagName === 'TH') && cells.length > 1;
+                        const isParent = tr.classList.contains('parent-row');
+                        const rowBgRaw = tr.style.background || tr.style.backgroundColor || '';
+                        const isGirisRow = rowBgRaw.includes('dcfce7') || rowBgRaw.includes('220, 252, 231') || tr.classList.contains('row-stok-giris');
+                        const isCikisRow = rowBgRaw.includes('fee2e2') || rowBgRaw.includes('254, 226, 226') || tr.classList.contains('row-stok-cikis');
+
+                        curP.ctx.font = `${(isHeader || isParent) ? 'bold ' : ''}${fBase}px "Segoe UI", Arial, sans-serif`;
+
+                        let ciStart = 0;
+                        const cellSpansW = cells.map(c => {
+                            const span = Number(c.getAttribute('colspan')) || 1;
+                            let sw = 0;
+                            for (let k = 0; k < span && (ciStart + k) < maxCols; k++) sw += colWidths[ciStart + k];
+                            ciStart += span;
+                            return sw || (tableW / maxCols);
+                        });
+
+                        const cellLines = cells.map((c, idx) => {
+                            const txt = c.innerText.replace(/\s+/g, ' ').trim();
+                            if (c.classList.contains('text-right') && !isHeader) return [txt];
+                            return wrapText(curP.ctx, txt, cellSpansW[idx] - 12);
                         });
                         const maxLines = Math.max(...cellLines.map(cl => cl.length), 1);
-                        const rowH = maxLines * 24 + 16;
+                        const lineH = isSub ? 20 : 23;
+                        const rowH = maxLines * lineH + (isSub ? 12 : 16);
                         ensureSpace(rowH);
 
-                        let x = M;
+                        let x = leftX;
                         cells.forEach((c, idx) => {
-                            const span = Number(c.getAttribute('colspan')) || 1;
-                            const w = colW * span;
+                            const w = cellSpansW[idx];
                             const isTh = c.tagName === 'TH';
-                            curP.ctx.fillStyle = isTh ? '#e2e8f0' : '#ffffff';
+                            const isTheadCell = isTh && c.closest('thead');
+                            if (isTheadCell && isErpMain) curP.ctx.fillStyle = '#1e3a8a';
+                            else if (isTh) curP.ctx.fillStyle = '#f1f5f9';
+                            else if (isParent) curP.ctx.fillStyle = '#f1f5f9';
+                            else if (isGirisRow) curP.ctx.fillStyle = '#dcfce7';
+                            else if (isCikisRow) curP.ctx.fillStyle = '#fee2e2';
+                            else curP.ctx.fillStyle = '#ffffff';
                             curP.ctx.fillRect(x, curP.y, w, rowH);
-                            curP.ctx.strokeStyle = '#94a3b8';
+                            curP.ctx.strokeStyle = isSub ? '#cbd5e1' : '#94a3b8';
                             curP.ctx.lineWidth = 1;
                             curP.ctx.strokeRect(x, curP.y, w, rowH);
 
                             const isRight = c.classList.contains('text-right');
                             const isPos = c.classList.contains('amt-pos');
                             const isNeg = c.classList.contains('amt-neg');
-                            curP.ctx.fillStyle = isPos ? '#15803d' : isNeg ? '#b91c1c' : '#0f172a';
-                            curP.ctx.font = (isTh || c.classList.contains('font-bold')) ? 'bold 18px "Segoe UI", Arial, sans-serif' : '18px "Segoe UI", Arial, sans-serif';
+                            if (isTheadCell && isErpMain) curP.ctx.fillStyle = '#ffffff';
+                            else curP.ctx.fillStyle = isPos ? '#15803d' : isNeg ? '#b91c1c' : '#0f172a';
+
+                            let fSize = fBase;
+                            const boldPrefix = (isTh || isParent || c.classList.contains('font-bold')) ? 'bold ' : '';
+                            curP.ctx.font = `${boldPrefix}${fSize}px "Segoe UI", Arial, sans-serif`;
+                            if (isRight && !isTh) {
+                                while (fSize > 11 && curP.ctx.measureText(cellLines[idx][0]).width > (w - 10)) {
+                                    fSize--;
+                                    curP.ctx.font = `${boldPrefix}${fSize}px "Segoe UI", Arial, sans-serif`;
+                                }
+                            }
                             curP.ctx.textAlign = isRight ? 'right' : 'left';
-                            const tx = isRight ? (x + w - 8) : (x + 8);
+                            const tx = isRight ? (x + w - 7) : (x + 7);
                             cellLines[idx].forEach((ln, li) => {
-                                curP.ctx.fillText(ln, tx, curP.y + 24 + li * 24);
+                                curP.ctx.fillText(ln, tx, curP.y + lineH + li * lineH);
                             });
                             curP.ctx.textAlign = 'left';
                             x += w;
                         });
                         curP.y += rowH;
                     });
-                    curP.y += 18;
-                });
+                    curP.y += (isSub ? 4 : 14);
+                }
 
-                // Total / highlight banner if present inside wrapper
-                const totBanners = Array.from(paperEl.querySelectorAll('div')).filter(d =>
-                    d.style && d.style.justifyContent === 'space-between' && d.innerText.includes('TUTAR')
-                );
-                totBanners.forEach(tb => {
-                    ensureSpace(64);
-                    curP.ctx.fillStyle = '#eff6ff';
-                    curP.ctx.strokeStyle = '#2563eb';
-                    curP.ctx.lineWidth = 2;
-                    curP.ctx.fillRect(M, curP.y, CW, 52);
-                    curP.ctx.strokeRect(M, curP.y, CW, 52);
-                    curP.ctx.fillStyle = '#1e3a8a';
-                    curP.ctx.font = 'bold 22px "Segoe UI", Arial, sans-serif';
-                    curP.ctx.fillText(tb.innerText.replace(/\s+/g, ' ').trim().slice(0, 75), M + 16, curP.y + 34);
-                    curP.y += 68;
-                });
+                function drawPdfBoxLines(el, bgColor, borderColor, txtColor) {
+                    const txtLines = el.innerText.split('\n').map(s => s.trim()).filter(Boolean);
+                    if (!txtLines.length) return;
+                    curP.ctx.font = '18px "Segoe UI", Arial, sans-serif';
+                    const wrapped = [];
+                    txtLines.forEach(l => wrapText(curP.ctx, l, CW - 28).forEach(wl => wrapped.push(wl)));
+                    const boxH = wrapped.length * 26 + 20;
+                    ensureSpace(boxH);
+                    curP.ctx.fillStyle = bgColor || '#f8fafc';
+                    curP.ctx.strokeStyle = borderColor || '#cbd5e1';
+                    curP.ctx.lineWidth = 1.5;
+                    curP.ctx.fillRect(M, curP.y, CW, boxH);
+                    curP.ctx.strokeRect(M, curP.y, CW, boxH);
+                    curP.ctx.fillStyle = txtColor || '#0f172a';
+                    wrapped.forEach((wl, idx) => {
+                        curP.ctx.fillText(wl, M + 14, curP.y + 26 + idx * 26);
+                    });
+                    curP.y += boxH + 12;
+                }
+
+                function drawDomNodeInOrder(el) {
+                    if (!el || el.nodeType !== 1) return;
+                    if (el.id === 'iosPdfFallbackBar' || el.classList.contains('print-header')) return;
+                    if (el.classList.contains('print-landscape')) {
+                        Array.from(el.children).forEach(drawDomNodeInOrder);
+                        return;
+                    }
+                    if (el.tagName === 'TABLE') {
+                        if (!el.classList.contains('erp-sub')) renderPdfTable(el, M, CW, false);
+                        return;
+                    }
+                    if (el.classList.contains('tot-footer')) {
+                        ensureSpace(56);
+                        curP.ctx.fillStyle = '#1e3a8a';
+                        curP.ctx.fillRect(M, curP.y, CW, 44);
+                        curP.ctx.fillStyle = '#ffffff';
+                        curP.ctx.font = 'bold 18px "Segoe UI", Arial, sans-serif';
+                        const spans = Array.from(el.children);
+                        if (spans.length >= 2) {
+                            curP.ctx.textAlign = 'left';
+                            curP.ctx.fillText(spans[0].innerText.trim(), M + 14, curP.y + 28);
+                            curP.ctx.textAlign = 'right';
+                            curP.ctx.fillText(spans[1].innerText.trim(), M + CW - 14, curP.y + 28);
+                            curP.ctx.textAlign = 'left';
+                        } else {
+                            curP.ctx.fillText(el.innerText.replace(/\s+/g, ' ').trim().slice(0, 95), M + 14, curP.y + 28);
+                        }
+                        curP.y += 56;
+                        return;
+                    }
+                    if (el.querySelector('table, .tot-footer')) {
+                        Array.from(el.children).forEach(drawDomNodeInOrder);
+                        return;
+                    }
+                    const stBg = el.style && (el.style.background || el.style.backgroundColor || '');
+                    const isGreenBg = stBg.includes('dcfce7') || stBg.includes('220, 252, 231');
+                    const isRedBg = stBg.includes('fee2e2') || stBg.includes('254, 226, 226');
+                    const isFlexRow = el.style && el.style.display === 'flex' && el.children.length === 2;
+                    if (isFlexRow && (isGreenBg || isRedBg || stBg.includes('eff6ff') || stBg.includes('239, 246, 255') || el.innerText.includes('TOPLAM') || el.innerText.includes('TUTAR'))) {
+                        ensureSpace(58);
+                        const bg = isGreenBg ? '#dcfce7' : isRedBg ? '#fee2e2' : '#eff6ff';
+                        const brd = isGreenBg ? '#86efac' : isRedBg ? '#fca5a5' : '#2563eb';
+                        const clr = isGreenBg ? '#15803d' : isRedBg ? '#b91c1c' : '#1e3a8a';
+                        curP.ctx.fillStyle = bg;
+                        curP.ctx.strokeStyle = brd;
+                        curP.ctx.lineWidth = 2;
+                        curP.ctx.fillRect(M, curP.y, CW, 48);
+                        curP.ctx.strokeRect(M, curP.y, CW, 48);
+                        curP.ctx.fillStyle = clr;
+                        curP.ctx.font = 'bold 20px "Segoe UI", Arial, sans-serif';
+                        curP.ctx.textAlign = 'left';
+                        curP.ctx.fillText(el.children[0].innerText.replace(/\s+/g, ' ').trim(), M + 14, curP.y + 31);
+                        curP.ctx.textAlign = 'right';
+                        curP.ctx.fillText(el.children[1].innerText.replace(/\s+/g, ' ').trim(), M + CW - 14, curP.y + 31);
+                        curP.ctx.textAlign = 'left';
+                        curP.y += 60;
+                        return;
+                    }
+                    if (isFlexRow && (el.innerText.includes('İmza') || el.innerText.includes('Teslim') || el.innerText.includes('Yetkili') || el.innerText.includes('____'))) {
+                        ensureSpace(95);
+                        curP.ctx.fillStyle = '#0f172a';
+                        curP.ctx.font = 'bold 17px "Segoe UI", Arial, sans-serif';
+                        curP.ctx.textAlign = 'center';
+                        const leftLines = el.children[0].innerText.split('\n').map(s => s.trim()).filter(Boolean);
+                        const rightLines = el.children[1].innerText.split('\n').map(s => s.trim()).filter(Boolean);
+                        leftLines.forEach((ln, idx) => curP.ctx.fillText(ln, M + CW * 0.25, curP.y + 28 + idx * 32));
+                        rightLines.forEach((ln, idx) => curP.ctx.fillText(ln, M + CW * 0.75, curP.y + 28 + idx * 32));
+                        curP.ctx.textAlign = 'left';
+                        curP.y += 84;
+                        return;
+                    }
+                    if (isFlexRow) {
+                        const lLines = el.children[0].innerText.split('\n').map(s => s.trim()).filter(Boolean);
+                        const rLines = el.children[1].innerText.split('\n').map(s => s.trim()).filter(Boolean);
+                        const maxL = Math.max(lLines.length, rLines.length, 1);
+                        const boxH = maxL * 26 + 20;
+                        ensureSpace(boxH);
+                        curP.ctx.fillStyle = '#f8fafc';
+                        curP.ctx.strokeStyle = '#cbd5e1';
+                        curP.ctx.lineWidth = 1.5;
+                        curP.ctx.fillRect(M, curP.y, CW, boxH);
+                        curP.ctx.strokeRect(M, curP.y, CW, boxH);
+                        curP.ctx.fillStyle = '#0f172a';
+                        lLines.forEach((ln, idx) => {
+                            curP.ctx.font = idx === 0 ? 'bold 19px "Segoe UI", Arial, sans-serif' : '17px "Segoe UI", Arial, sans-serif';
+                            curP.ctx.fillStyle = idx === 0 ? '#1e3a8a' : '#334155';
+                            curP.ctx.textAlign = 'left';
+                            curP.ctx.fillText(ln, M + 14, curP.y + 26 + idx * 26);
+                        });
+                        rLines.forEach((ln, idx) => {
+                            curP.ctx.font = idx === rLines.length - 1 ? 'bold 18px "Segoe UI", Arial, sans-serif' : '16px "Segoe UI", Arial, sans-serif';
+                            curP.ctx.fillStyle = '#0f172a';
+                            curP.ctx.textAlign = 'right';
+                            curP.ctx.fillText(ln, M + CW - 14, curP.y + 26 + idx * 26);
+                        });
+                        curP.ctx.textAlign = 'left';
+                        curP.y += boxH + 12;
+                        return;
+                    }
+                    drawPdfBoxLines(el, '#f8fafc', '#cbd5e1', '#0f172a');
+                }
+
+                Array.from(paperEl.children).forEach(drawDomNodeInOrder);
             }
 
             pages.push(curP.c);
@@ -9190,14 +9476,14 @@ function editPersonelModal(prsId) {
                 for (let k = 0; k < binStr.length; k++) imgBytes[k] = binStr.charCodeAt(k);
 
                 offsets[pageId] = byteLen;
-                pushStr(`${pageId} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im${i} ${imgId} 0 R >> >> /Contents ${contId} 0 R >> endobj\n`);
+                pushStr(`${pageId} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfW} ${pdfH}] /Resources << /XObject << /Im${i} ${imgId} 0 R >> >> /Contents ${contId} 0 R >> endobj\n`);
 
                 offsets[imgId] = byteLen;
                 pushStr(`${imgId} 0 obj << /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >> stream\n`);
                 pushBytes(imgBytes);
                 pushStr('\nendstream endobj\n');
 
-                const streamStr = `q 595 0 0 842 0 0 cm /Im${i} Do Q`;
+                const streamStr = `q ${pdfW} 0 0 ${pdfH} 0 0 cm /Im${i} Do Q`;
                 offsets[contId] = byteLen;
                 pushStr(`${contId} 0 obj << /Length ${streamStr.length} >> stream\n${streamStr}\nendstream endobj\n`);
             });
@@ -9235,28 +9521,15 @@ function editPersonelModal(prsId) {
                 setTimeout(restoreModal, 1200);
                 return;
             }
-            const fullHtml = buildStandalonePrintableHtml();
-            let pFrame = document.getElementById('hiddenPrintFrame');
-            if (!pFrame) {
-                pFrame = document.createElement('iframe');
-                pFrame.id = 'hiddenPrintFrame';
-                pFrame.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
-                document.body.appendChild(pFrame);
+            const paperHtml = document.getElementById('printPreviewPaper')?.innerHTML || '';
+            const pc = document.getElementById('printContainer');
+            if (pc && paperHtml) pc.innerHTML = paperHtml;
+            try {
+                window.focus();
+                window.print();
+            } catch (e) {
+                showToast('❌ Yazdırma penceresi açılamadı: ' + e.message, true);
             }
-            const doc = pFrame.contentWindow.document;
-            doc.open();
-            doc.write(fullHtml);
-            doc.close();
-            setTimeout(() => {
-                try {
-                    pFrame.contentWindow.focus();
-                    pFrame.contentWindow.print();
-                } catch (e) {
-                    const paperHtml = document.getElementById('printPreviewPaper')?.innerHTML || '';
-                    document.getElementById('printContainer').innerHTML = paperHtml;
-                    window.print();
-                }
-            }, 250);
         }
 
         function downloadPrintablePdf() {
@@ -9351,10 +9624,10 @@ function editPersonelModal(prsId) {
                             </div>
                             <div style="text-align:right;">
                                 <div style="font-size:11px; color:#475569;">İşlem Tarihi</div>
-                                <div style="font-size:13px; font-weight:800;">${escHtml(kh.tarih)}</div>
+                                <div style="font-size:13px; font-weight:800;">${escHtml(fmtDateTR(kh.tarih))}</div>
                             </div>
                         </div>
-                        <table class="print-table" style="margin-bottom:12px;">
+                        <table class="erp-main" style="margin-bottom:12px;">
                             <tbody>
                                 <tr><th style="width:190px; text-align:left;">İşlem Yönü</th><td><strong>${isGiris ? '🟢 TAHSİLAT / GİRİŞ (+)' : '🔴 ÖDEME / ÇIKIŞ (-)'}</strong></td></tr>
                                 <tr><th style="text-align:left;">Ödeme / İşlem Türü</th><td>${escHtml(kh.odemeTuru)}</td></tr>
@@ -9420,7 +9693,7 @@ function editPersonelModal(prsId) {
                             </div>
                             <div style="text-align:right;">
                                 <div style="font-size:11px; color:#475569;">Tarih</div>
-                                <div style="font-size:13px; font-weight:800;">${escHtml(sh.tarih)}</div>
+                                <div style="font-size:13px; font-weight:800;">${escHtml(fmtDateTR(sh.tarih))}</div>
                             </div>
                         </div>
                         <div style="margin-bottom:10px; font-size:11.5px; line-height:1.5; background:#ffffff; border:1px solid #cbd5e1; padding:8px 10px; border-radius:4px;">
@@ -9428,7 +9701,7 @@ function editPersonelModal(prsId) {
                             <div><strong>Proje / Şantiye:</strong> ${escHtml(proje ? (proje.kod + ' - ' + proje.ad) : '-')}</div>
                             <div><strong>Açıklama:</strong> ${escHtml(sh.aciklama || '-')} | <strong>Kullanıcı:</strong> ${escHtml(sh.kullanici || 'admin')}</div>
                         </div>
-                        <table class="print-table" style="margin-bottom:12px;">
+                        <table class="erp-main" style="margin-bottom:12px;">
                             <thead>
                                 <tr>
                                     <th style="width:34px;" class="text-center">#</th>
@@ -9471,10 +9744,10 @@ function editPersonelModal(prsId) {
                             </div>
                             <div style="text-align:right;">
                                 <div style="font-size:11px; color:#475569;">İşlem Tarihi</div>
-                                <div style="font-size:13px; font-weight:800;">${escHtml(ph.tarih)}</div>
+                                <div style="font-size:13px; font-weight:800;">${escHtml(fmtDateTR(ph.tarih))}</div>
                             </div>
                         </div>
-                        <table class="print-table" style="margin-bottom:12px;">
+                        <table class="erp-main" style="margin-bottom:12px;">
                             <tbody>
                                 <tr><th style="width:190px; text-align:left;">Personel Adı Soyadı</th><td><strong>${escHtml(prs ? prs.adSoyad : ph.personelId)}</strong>${prs && prs.gorev ? ' (' + escHtml(prs.gorev) + ')' : ''}</td></tr>
                                 <tr><th style="text-align:left;">İşlem Türü</th><td><strong>${isTahakkuk ? '🟢 MAAŞ HAK EDİŞİ (+)' : '🔴 MAAŞ / AVANS ÖDEMESİ (-)'}</strong></td></tr>
@@ -9513,10 +9786,10 @@ function editPersonelModal(prsId) {
                             </div>
                             <div style="text-align:right;">
                                 <div style="font-size:11px; color:#475569;">İşlem Tarihi</div>
-                                <div style="font-size:13px; font-weight:800;">${escHtml(pg.tarih)}</div>
+                                <div style="font-size:13px; font-weight:800;">${escHtml(fmtDateTR(pg.tarih))}</div>
                             </div>
                         </div>
-                        <table class="print-table" style="margin-bottom:12px;">
+                        <table class="erp-main" style="margin-bottom:12px;">
                             <tbody>
                                 <tr><th style="width:190px; text-align:left;">Proje / Şantiye</th><td><strong>${escHtml(prj ? (prj.kod + ' - ' + prj.ad) : pg.projeId)}</strong></td></tr>
                                 <tr><th style="text-align:left;">İşlem Yönü</th><td><strong>${isGelir ? '🟢 PROJE GELİRİ / HAKEDİŞ (+)' : '🔴 PROJE GİDERİ / MALİYET (-)'}</strong></td></tr>
@@ -9576,7 +9849,7 @@ function editPersonelModal(prsId) {
                     <div>
                         <div><strong>İrsaliye / Fiş No:</strong> ${escHtml(belgeNo)}</div>
                         <div><strong>İşlem Türü:</strong> ${ilk.isIade ? (isGiris ? '↩️ MÜŞTERİDEN İADE ALMA (SATIŞ İADE İRSALİYESİ)' : '↩️ TEDARİKÇİYE İADE YAPMA (ALIŞ İADE İRSALİYESİ)') : (isGiris ? '🟢 MAL KABUL / STOK GİRİŞ İRSALİYESİ' : '🔴 SEVKİYAT / STOK ÇIKIŞ İRSALİYESİ')}</div>
-                        <div><strong>Düzenleme Tarihi:</strong> ${escHtml(ilk.tarih)}</div>
+                        <div><strong>Düzenleme Tarihi:</strong> ${escHtml(fmtDateTR(ilk.tarih))}</div>
                     </div>
                     <div>
                         <div><strong>İlgili Cari / Firma:</strong> ${escHtml(cari ? cari.unvan : 'Genel / Belirtilmedi')}</div>
@@ -9584,7 +9857,7 @@ function editPersonelModal(prsId) {
                         <div><strong>Açıklama / Plaka:</strong> ${escHtml(ilk.aciklama || '-')}</div>
                     </div>
                 </div>
-                <table class="print-table">
+                <table class="erp-main">
                     <thead>
                         <tr>
                             <th style="width:36px;" class="text-center">#</th>
@@ -9614,6 +9887,81 @@ function editPersonelModal(prsId) {
             triggerPrintHtml(`SEVK / STOK İRSALİYESİ (${belgeNo})`, infoHtml);
         }
 
+        function buildErpCariRowsHtml(movs, detailed, includeCariCol = false) {
+            const grouped = [];
+            const stokGroupMap = new Map();
+
+            movs.forEach(m => {
+                if (m.source === 'STOK' && m.belgeNo) {
+                    const sh = db.stokHareketleri.find(x => x.id === m.refId);
+                    const gKey = `${m.cariUnvan || ''}|${m.tarih}|${m.belgeNo}|${m.tur}`;
+                    if (stokGroupMap.has(gKey)) {
+                        const grp = stokGroupMap.get(gKey);
+                        grp.borc += m.borc;
+                        grp.alacak += m.alacak;
+                        grp.yuruyen = m.yuruyen;
+                        if (sh) {
+                            const stk = db.stoklar.find(s => s.id === sh.stokId);
+                            grp.items.push({
+                                ad: stk ? stk.ad : sh.stokId,
+                                miktar: sh.miktar,
+                                birim: stk ? stk.birim : '',
+                                fiyat: sh.birimFiyat,
+                                toplam: (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0)
+                            });
+                        }
+                        return;
+                    }
+                    const items = [];
+                    if (sh) {
+                        const stk = db.stoklar.find(s => s.id === sh.stokId);
+                        items.push({
+                            ad: stk ? stk.ad : sh.stokId,
+                            miktar: sh.miktar,
+                            birim: stk ? stk.birim : '',
+                            fiyat: sh.birimFiyat,
+                            toplam: (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0)
+                        });
+                    }
+                    const grp = {
+                        ...m,
+                        aciklama: sh ? (sh.aciklama || m.tur) : m.aciklama,
+                        items
+                    };
+                    stokGroupMap.set(gKey, grp);
+                    grouped.push(grp);
+                } else if (m.source === 'SOZLESME') {
+                    const t = db.teklifler.find(x => x.id === m.refId);
+                    const items = (t && Array.isArray(t.kalemler)) ? t.kalemler.map(k => ({
+                        ad: k.ad,
+                        miktar: k.miktar,
+                        birim: k.birim,
+                        fiyat: k.fiyat,
+                        toplam: (Number(k.miktar) || 0) * (Number(k.fiyat) || 0)
+                    })) : [];
+                    grouped.push({ ...m, aciklama: t ? (t.odemeKosul || m.belgeNo) : m.aciklama, items });
+                } else {
+                    grouped.push({ ...m, items: [] });
+                }
+            });
+
+            const totalColSpan = (includeCariCol ? 1 : 0) + (detailed ? 3 : 0) + 6;
+            return grouped.map(g => {
+                const kName = g.kasaId ? (db.kasalar.find(k => k.id === g.kasaId)?.ad || g.kasaId) : '-';
+                const pName = g.projeId ? (db.projeler.find(p => p.id === g.projeId)?.ad || g.projeId) : '-';
+                const cariTd = includeCariCol ? `<td class="font-bold">${escHtml(g.cariUnvan || '')}</td>` : '';
+                const detTds = detailed ? `<td>${escHtml(kName)}</td><td>${pName !== '-' ? `<span class="badge-prj">${escHtml(pName)}</span>` : '-'}</td><td>${escHtml(g.kullanici || '-')}</td>` : '';
+                const bakiyeTd = !includeCariCol ? `<td class="text-right font-bold">${fmtMoney(Math.abs(g.yuruyen))} ${g.yuruyen>0?'(B)':g.yuruyen<0?'(A)':''}</td>` : '';
+                let html = `<tr class="parent-row"><td>${escHtml(g.tur)}</td><td style="white-space:nowrap;">${escHtml(fmtDateTR(g.tarih))}</td><td>${escHtml(g.belgeNo)}</td>${cariTd}${detTds}<td>${escHtml(g.aciklama)}</td><td class="text-right amt-neg">${g.borc>0?fmtMoney(g.borc):'-'}</td><td class="text-right amt-pos">${g.alacak>0?fmtMoney(g.alacak):'-'}</td>${bakiyeTd}</tr>`;
+                if (g.items && g.items.length) {
+                    const subRows = g.items.map(it => `<tr><td>${escHtml(it.ad)}</td><td class="text-right">${it.miktar}</td><td>${escHtml(it.birim)}</td><td class="text-right">${fmtMoney(it.fiyat)}</td><td class="text-right font-bold">${fmtMoney(it.toplam)}</td></tr>`).join('');
+                    const spanCols = includeCariCol ? (totalColSpan - 1) : totalColSpan;
+                    html += `<tr class="sub-wrap-row"><td colspan="${spanCols}"><table class="erp-sub"><thead><tr><th>Stok / Malzeme Adı</th><th class="text-right">Miktar</th><th>Birim</th><th class="text-right">Birim Fiyat</th><th class="text-right">Satır Toplamı</th></tr></thead><tbody>${subRows}</tbody></table></td></tr>`;
+                }
+                return html;
+            }).join('');
+        }
+
         function printCariEkstre(cariId, detailed = false) {
             const fCe = window._filters.cariEkstre;
             const cariGrupFilter = window._cariEkstreGrup || 'ALL';
@@ -9635,24 +9983,20 @@ function editPersonelModal(prsId) {
                         });
                     });
                     allMatchingMovs.sort((a, b) => a.tarih.localeCompare(b.tarih));
-                    const rows = allMatchingMovs.map(m => {
-                        topB += m.borc; topA += m.alacak;
-                        const kName = m.kasaId ? (db.kasalar.find(k => k.id === m.kasaId)?.ad || m.kasaId) : '-';
-                        const pName = m.projeId ? (db.projeler.find(p => p.id === m.projeId)?.ad || m.projeId) : '-';
-                        const extraCols = detailed ? `<td>${escHtml(kName)}</td><td>${escHtml(pName)}</td><td>${escHtml(m.kullanici || '-')}</td>` : '';
-                        return `<tr><td>${escHtml(m.tarih)}</td><td class="font-bold">${escHtml(m.cariUnvan)}</td><td>${escHtml(m.belgeNo)}</td><td>${escHtml(m.tur)}</td>${extraCols}<td>${escHtml(m.aciklama)}</td><td class="text-right">${m.borc>0?fmtMoney(m.borc):'-'}</td><td class="text-right">${m.alacak>0?fmtMoney(m.alacak):'-'}</td></tr>`;
-                    }).join('');
-                    const filterInfo = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama / Tarih Filtresi:</strong> ${escHtml(fCe.q || 'Tüm Açıklamalar')} | Tarih: ${fCe.start || 'Başlangıç'} - ${fCe.end || 'Bugün'}</div>`;
-                    const extraTh = detailed ? '<th>Kasa</th><th>Proje</th><th>Kullanıcı</th>' : '';
-                    const colSpan = detailed ? 8 : 5;
-                    triggerPrintHtml(detailed ? 'DETAYLI CARİ HAREKET EKSTRESİ' : 'CARİ HAREKET & ÖDEME ARAMA RAPORU', `${filterInfo}<table class="print-table"><thead><tr><th>Tarih</th><th>Cari Unvanı</th><th>Belge</th><th>Tür</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç / Ödeme</th><th class="text-right">Alacak / Tahsilat</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="${colSpan}">FİLTRE GENEL TOPLAMI (${allMatchingMovs.length} İşlem)</td><td class="text-right">${fmtMoney(topB)}</td><td class="text-right">${fmtMoney(topA)}</td></tr></tbody></table>`);
+                    allMatchingMovs.forEach(m => { topB += m.borc; topA += m.alacak; });
+                    const rowsHtml = buildErpCariRowsHtml(allMatchingMovs, detailed, true);
+                    const filterInfo = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama / Tarih Filtresi:</strong> ${escHtml(fCe.q || 'Tüm Açıklamalar')} | Tarih: ${fmtDateTR(fCe.start) || 'Başlangıç'} - ${fmtDateTR(fCe.end) || 'Bugün'}</div>`;
+                    const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
+                    const footer = `<div class="tot-footer"><span>FİLTRE GENEL TOPLAMI (${allMatchingMovs.length} İşlem)</span><span>Borç: ${fmtMoney(topB)} &nbsp;|&nbsp; Alacak: ${fmtMoney(topA)}</span></div>`;
+                    triggerPrintHtml(detailed ? 'DETAYLI CARİ HAREKET EKSTRESİ' : 'CARİ HAREKET & ÖDEME ARAMA RAPORU', `${filterInfo}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th><th>Cari Unvanı</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç / Ödeme</th><th class="text-right">Alacak / Tahsilat</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, detailed);
                 } else {
                     const rows = filteredCariler.map(c => {
                         const s = calcCariSummary(c.id);
                         topB += s.borc; topA += s.alacak;
-                        return `<tr><td>${escHtml(c.id)}</td><td class="font-bold">${escHtml(c.unvan)}</td><td>${escHtml(c.tip)}</td><td class="text-right">${fmtMoney(s.borc)}</td><td class="text-right">${fmtMoney(s.alacak)}</td><td class="text-right font-bold">${fmtMoney(Math.abs(s.bakiye))} ${s.bakiye>0?'(B)':s.bakiye<0?'(A)':''}</td></tr>`;
+                        return `<tr class="parent-row"><td>${escHtml(c.id)}</td><td class="font-bold">${escHtml(c.unvan)}</td><td>${escHtml(c.tip)}</td><td class="text-right amt-neg">${fmtMoney(s.borc)}</td><td class="text-right amt-pos">${fmtMoney(s.alacak)}</td><td class="text-right font-bold">${fmtMoney(Math.abs(s.bakiye))} ${s.bakiye>0?'(B)':s.bakiye<0?'(A)':''}</td></tr>`;
                     }).join('');
-                    triggerPrintHtml('TÜM CARİLER GENEL MİZAN EKSTRESİ', `<table class="print-table"><thead><tr><th>Kod</th><th>Cari Unvanı</th><th>Grup</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="3">GENEL TOPLAM</td><td class="text-right">${fmtMoney(topB)}</td><td class="text-right">${fmtMoney(topA)}</td><td class="text-right">${fmtMoney(Math.abs(topB-topA))}</td></tr></tbody></table>`);
+                    const footer = `<div class="tot-footer"><span>GENEL TOPLAM</span><span>Borç: ${fmtMoney(topB)} &nbsp;|&nbsp; Alacak: ${fmtMoney(topA)} &nbsp;|&nbsp; Net: ${fmtMoney(Math.abs(topB-topA))}</span></div>`;
+                    triggerPrintHtml('TÜM CARİLER GENEL MİZAN EKSTRESİ', `<table class="erp-main"><thead><tr><th>Kod</th><th>Cari Unvanı</th><th>Grup</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
                 }
             } else {
                 const c = db.cariler.find(x => x.id === cariId);
@@ -9665,17 +10009,12 @@ function editPersonelModal(prsId) {
                     return matchesKeyword(fCe.q, m.belgeNo, m.tur, m.aciklama);
                 });
                 let filtB = 0, filtA = 0;
-                const rows = movs.map(m => {
-                    filtB += m.borc; filtA += m.alacak;
-                    const kName = m.kasaId ? (db.kasalar.find(k => k.id === m.kasaId)?.ad || m.kasaId) : '-';
-                    const pName = m.projeId ? (db.projeler.find(p => p.id === m.projeId)?.ad || m.projeId) : '-';
-                    const extraCols = detailed ? `<td>${escHtml(kName)}</td><td>${escHtml(pName)}</td><td>${escHtml(m.kullanici || '-')}</td>` : '';
-                    return `<tr><td>${escHtml(m.tarih)}</td><td>${escHtml(m.belgeNo)}</td><td>${escHtml(m.tur)}</td>${extraCols}<td>${escHtml(m.aciklama)}</td><td class="text-right">${m.borc>0?fmtMoney(m.borc):'-'}</td><td class="text-right">${m.alacak>0?fmtMoney(m.alacak):'-'}</td><td class="text-right font-bold">${fmtMoney(Math.abs(m.yuruyen))} ${m.yuruyen>0?'(B)':m.yuruyen<0?'(A)':''}</td></tr>`;
-                }).join('');
+                movs.forEach(m => { filtB += m.borc; filtA += m.alacak; });
+                const rowsHtml = buildErpCariRowsHtml(movs, detailed, false);
                 const info = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Cari Hesap:</strong> ${escHtml(c.unvan)} (${escHtml(c.id)}) | Tel: ${escHtml(c.telefon)} | <strong>Güncel Net Bakiye:</strong> ${fmtMoney(Math.abs(sum.bakiye))} ${sum.bakiye>0?'(BORÇLU)':sum.bakiye<0?'(ALACAKLI)':''}${hasDetailFilter ? `<br><strong>Filtre Toplamı:</strong> Borç: ${fmtMoney(filtB)} | Alacak: ${fmtMoney(filtA)}` : ''}</div>`;
                 const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
-                const colSpan = detailed ? 7 : 4;
-                triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}CARİ HESAP EKSTRESİ - ${c.unvan}`, `${info}<table class="print-table"><thead><tr><th>Tarih</th><th>Belge</th><th>İşlem</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="${colSpan}">LİSTELENEN HAREKET TOPLAMI</td><td class="text-right">${fmtMoney(filtB)}</td><td class="text-right">${fmtMoney(filtA)}</td><td class="text-right">${fmtMoney(Math.abs(filtB-filtA))}</td></tr></tbody></table>`);
+                const footer = `<div class="tot-footer"><span>LİSTELENEN HAREKET TOPLAMI</span><span>Borç: ${fmtMoney(filtB)} &nbsp;|&nbsp; Alacak: ${fmtMoney(filtA)} &nbsp;|&nbsp; Net Bakiye: ${fmtMoney(Math.abs(filtB-filtA))}</span></div>`;
+                triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}CARİ HESAP EKSTRESİ - ${c.unvan}`, `${info}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, detailed);
             }
         }
 
@@ -9708,14 +10047,14 @@ function editPersonelModal(prsId) {
                 const pObj = db.projeler.find(p => p.id === kh.projeId);
                 const amt = Number(kh.tutar) || 0;
                 if (kh.tip === 'GIRIS') { run += amt; gTop += amt; } else { run -= amt; cTop += amt; }
-                const extraCols = detailed ? `<td>${escHtml(pObj?pObj.ad:'-')}</td><td>${escHtml(kh.kullanici||'-')}</td>` : '';
-                return `<tr><td>${escHtml(kh.tarih)}</td><td>${escHtml(kh.belgeNo)}</td><td>${escHtml(kObj?kObj.ad:kh.kasaId)}</td><td>${escHtml(kh.odemeTuru)}</td><td>${escHtml(cObj?cObj.unvan:'-')}</td>${extraCols}<td>${escHtml(kh.aciklama)}</td><td class="text-right amt-pos">${kh.tip==='GIRIS'?'+'+fmtMoney(amt):'-'}</td><td class="text-right amt-neg">${kh.tip==='CIKIS'?'-'+fmtMoney(amt):'-'}</td><td class="text-right font-bold">${fmtMoney(run)}</td></tr>`;
+                const extraCols = detailed ? `<td>${pObj ? `<span class="badge-prj">${escHtml(pObj.ad)}</span>` : '-'}</td><td>${escHtml(kh.kullanici||'-')}</td>` : '';
+                return `<tr class="parent-row"><td style="white-space:nowrap;">${escHtml(fmtDateTR(kh.tarih))}</td><td>${escHtml(kh.belgeNo)}</td><td>${escHtml(kObj?kObj.ad:kh.kasaId)}</td><td>${escHtml(kh.odemeTuru)}</td><td>${escHtml(cObj?cObj.unvan:'-')}</td>${extraCols}<td>${escHtml(kh.aciklama)}</td><td class="text-right amt-pos">${kh.tip==='GIRIS'?'+'+fmtMoney(amt):'-'}</td><td class="text-right amt-neg">${kh.tip==='CIKIS'?'-'+fmtMoney(amt):'-'}</td><td class="text-right font-bold">${fmtMoney(run)}</td></tr>`;
             }).join('');
             const filterNote = fKr.q ? `<div style="margin-bottom:6px; padding:5px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama Filtresi:</strong> "${escHtml(fKr.q)}" (${list.length} İşlem)</div>` : '';
             const extraTh = detailed ? '<th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
             const openSpan = detailed ? 10 : 8;
-            const totSpan = detailed ? 8 : 6;
-            triggerPrintHtml(detailed ? 'DETAYLI KASA HAREKETLERİ & BAKİYE EKSTRESİ' : 'KASA HAREKETLERİ & BAKİYE EKSTRESİ', `${filterNote}<table class="print-table"><thead><tr><th>Tarih</th><th>Belge</th><th>Kasa</th><th>Tür</th><th>Cari</th>${extraTh}<th>Açıklama</th><th class="text-right">Giren (+)</th><th class="text-right">Çıkan (-)</th><th class="text-right">Bakiye</th></tr></thead><tbody><tr><td colspan="${openSpan}" class="font-bold">Dönem Başı Açılış Bakiyesi</td><td class="text-right font-bold">${fmtMoney(acilis)}</td></tr>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="${totSpan}">FİLTRE / DÖNEM GENEL TOPLAMI</td><td class="text-right amt-pos">+${fmtMoney(gTop)}</td><td class="text-right amt-neg">-${fmtMoney(cTop)}</td><td class="text-right">${fmtMoney(run)}</td></tr></tbody></table>`);
+            const footer = `<div class="tot-footer"><span>FİLTRE / DÖNEM GENEL TOPLAMI (${list.length} İşlem)</span><span>Giren: +${fmtMoney(gTop)} &nbsp;|&nbsp; Çıkan: -${fmtMoney(cTop)} &nbsp;|&nbsp; Bakiye: ${fmtMoney(run)}</span></div>`;
+            triggerPrintHtml(detailed ? 'DETAYLI KASA HAREKETLERİ & BAKİYE EKSTRESİ' : 'KASA HAREKETLERİ & BAKİYE EKSTRESİ', `${filterNote}<table class="erp-main"><thead><tr><th>Tarih</th><th>Belge</th><th>Kasa</th><th>Tür</th><th>Cari</th>${extraTh}<th>Açıklama</th><th class="text-right">Giren (+)</th><th class="text-right">Çıkan (-)</th><th class="text-right">Bakiye</th></tr></thead><tbody><tr class="parent-row"><td colspan="${openSpan}" class="font-bold">Dönem Başı Açılış Bakiyesi</td><td class="text-right font-bold">${fmtMoney(acilis)}</td></tr>${rows}</tbody></table>${footer}`, detailed);
         }
 
         function printMevcutStok() {
@@ -9730,9 +10069,10 @@ function editPersonelModal(prsId) {
                 const mal = (Number(s.miktar) || 0) * (Number(s.alisFiyat) || 0);
                 const sat = (Number(s.miktar) || 0) * (Number(s.satisFiyat) || 0);
                 topMal += mal; topSat += sat;
-                return `<tr><td>${escHtml(s.id)}</td><td>${escHtml(s.barkod)}</td><td class="font-bold">${escHtml(s.ad)}</td><td class="text-right font-bold">${s.miktar} ${escHtml(s.birim)}</td><td class="text-right">${fmtMoney(s.alisFiyat)}</td><td class="text-right">${fmtMoney(mal)}</td><td class="text-right">${fmtMoney(sat)}</td></tr>`;
+                return `<tr class="parent-row"><td>${escHtml(s.id)}</td><td>${escHtml(s.barkod)}</td><td class="font-bold">${escHtml(s.ad)}</td><td class="text-right font-bold">${s.miktar} ${escHtml(s.birim)}</td><td class="text-right">${fmtMoney(s.alisFiyat)}</td><td class="text-right">${fmtMoney(mal)}</td><td class="text-right">${fmtMoney(sat)}</td></tr>`;
             }).join('');
-            triggerPrintHtml('MEVCUT STOK ENVANTER EKSTRESİ', `<table class="print-table"><thead><tr><th>Kod</th><th>Barkod</th><th>Malzeme Adı</th><th class="text-right">Mevcut Miktar</th><th class="text-right">Alış Fiyatı</th><th class="text-right">Maliyet Değeri</th><th class="text-right">Satış Değeri</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="5">TOPLAM STOK DEĞERİ (${filtered.length} Kalem)</td><td class="text-right">${fmtMoney(topMal)}</td><td class="text-right">${fmtMoney(topSat)}</td></tr></tbody></table>`);
+            const footer = `<div class="tot-footer"><span>TOPLAM STOK DEĞERİ (${filtered.length} Kalem)</span><span>Maliyet: ${fmtMoney(topMal)} &nbsp;|&nbsp; Satış Değeri: ${fmtMoney(topSat)}</span></div>`;
+            triggerPrintHtml('MEVCUT STOK ENVANTER EKSTRESİ', `<table class="erp-main"><thead><tr><th>Kod</th><th>Barkod</th><th>Malzeme Adı</th><th class="text-right">Mevcut Miktar</th><th class="text-right">Alış Fiyatı</th><th class="text-right">Maliyet Değeri</th><th class="text-right">Satış Değeri</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
         }
 
         function printStokIadeEkstre(detailed = false) {
@@ -9753,13 +10093,13 @@ function editPersonelModal(prsId) {
                 const tot = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
                 topTutar += tot; topMiktar += Number(sh.miktar) || 0;
                 const turTxt = sh.tip === 'GIRIS' ? 'Satış İadesi (Giriş)' : 'Alış İadesi (Çıkış)';
-                const extraCols = detailed ? `<td>${escHtml(s?.barkod || '-')}</td><td>${escHtml(p ? p.ad : '-')}</td><td>${escHtml(sh.kullanici || '-')}</td>` : '';
-                return `<tr><td>${escHtml(sh.tarih)}</td><td>${escHtml(sh.belgeNo)}</td><td>${turTxt}</td><td class="font-bold">${escHtml(s?s.ad:sh.stokId)}</td>${extraCols}<td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(sh.aciklama)}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s?s.birim:'')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
+                const extraCols = detailed ? `<td>${escHtml(s?.barkod || '-')}</td><td>${p ? `<span class="badge-prj">${escHtml(p.ad)}</span>` : '-'}</td><td>${escHtml(sh.kullanici || '-')}</td>` : '';
+                return `<tr class="parent-row"><td style="white-space:nowrap;">${escHtml(fmtDateTR(sh.tarih))}</td><td>${escHtml(sh.belgeNo)}</td><td>${turTxt}</td><td class="font-bold">${escHtml(s?s.ad:sh.stokId)}</td>${extraCols}<td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(sh.aciklama)}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s?s.birim:'')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
             }).join('');
             const cariBaslik = fSh.cariId !== 'ALL' ? (db.cariler.find(c => c.id === fSh.cariId)?.unvan || '') : 'TÜM CARİLER';
             const extraTh = detailed ? '<th>Barkod</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
-            const colSpan = detailed ? 9 : 6;
-            triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}STOK İADE EKSTRESİ (${cariBaslik})`, `<table class="print-table"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Tür</th><th>Malzeme Adı</th>${extraTh}<th>Cari</th><th>Açıklama</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#fef3c7;"><td colspan="${colSpan}">GENEL TOPLAM (${list.length} İade Hareketi)</td><td class="text-right">${topMiktar} Birim</td><td></td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
+            const footer = `<div class="tot-footer"><span>GENEL TOPLAM (${list.length} İade Hareketi)</span><span>Miktar: ${topMiktar} Birim &nbsp;|&nbsp; Toplam: ${fmtMoney(topTutar)}</span></div>`;
+            triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}STOK İADE EKSTRESİ (${cariBaslik})`, `<table class="erp-main"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Tür</th><th>Malzeme Adı</th>${extraTh}<th>Cari</th><th>Açıklama</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, detailed);
         }
 
         function printStokHareketEkstre(tip, detailed = false) {
@@ -9773,24 +10113,54 @@ function editPersonelModal(prsId) {
                 const c = db.cariler.find(ca => ca.id === x.cariId);
                 return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan);
             });
-            const bgColor = isGiris ? '#dcfce7' : '#fee2e2';
-            const textColor = isGiris ? '#14532d' : '#7f1d1d';
+            const rowCls = isGiris ? 'row-stok-giris' : 'row-stok-cikis';
             let topTutar = 0, topMiktar = 0;
-            const rows = list.map(sh => {
+
+            const grouped = [];
+            const gMap = new Map();
+            list.forEach(sh => {
                 const s = db.stoklar.find(st => st.id === sh.stokId);
                 const c = db.cariler.find(ca => ca.id === sh.cariId);
                 const p = db.projeler.find(pr => pr.id === sh.projeId);
                 const tot = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
                 topTutar += tot; topMiktar += Number(sh.miktar) || 0;
-                const extraCols = detailed ? `<td>${escHtml(s?.barkod || '-')}</td><td>${escHtml(p ? p.ad : '-')}</td><td>${escHtml(sh.kullanici || '-')}</td><td>${escHtml(sh.aciklama || '-')}</td>` : '';
-                return `<tr style="background:${bgColor} !important; color:${textColor} !important;"><td>${escHtml(sh.tarih)}</td><td>${escHtml(sh.belgeNo)}</td><td class="font-bold">${escHtml(s?s.ad:sh.stokId)}</td>${extraCols}<td>${escHtml(c?c.unvan:'-')}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s?s.birim:'')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
+                const key = `${sh.tarih}|${sh.belgeNo}|${sh.cariId || ''}`;
+                if (gMap.has(key)) {
+                    const grp = gMap.get(key);
+                    grp.toplam += tot;
+                    grp.items.push({ barkod: s?.barkod || '-', ad: s ? s.ad : sh.stokId, miktar: sh.miktar, birim: s ? s.birim : '', fiyat: sh.birimFiyat, tot });
+                } else {
+                    const grp = {
+                        tarih: sh.tarih,
+                        belgeNo: sh.belgeNo,
+                        cari: c ? c.unvan : '-',
+                        proje: p ? p.ad : '-',
+                        kullanici: sh.kullanici || '-',
+                        aciklama: sh.aciklama || '-',
+                        toplam: tot,
+                        items: [{ barkod: s?.barkod || '-', ad: s ? s.ad : sh.stokId, miktar: sh.miktar, birim: s ? s.birim : '', fiyat: sh.birimFiyat, tot }]
+                    };
+                    gMap.set(key, grp);
+                    grouped.push(grp);
+                }
+            });
+
+            const colSpan = detailed ? 7 : 5;
+            const rowsHtml = grouped.map(g => {
+                const extraCols = detailed ? `<td>${g.proje !== '-' ? `<span class="badge-prj">${escHtml(g.proje)}</span>` : '-'}</td><td>${escHtml(g.kullanici)}</td>` : '';
+                let h = `<tr class="parent-row ${rowCls}"><td style="white-space:nowrap;">${escHtml(fmtDateTR(g.tarih))}</td><td>${escHtml(g.belgeNo)}</td><td>${escHtml(g.cari)}</td>${extraCols}<td>${escHtml(g.aciklama)}</td><td class="text-right font-bold">${fmtMoney(g.toplam)}</td></tr>`;
+                const subRows = g.items.map(it => `<tr>${detailed ? `<td>${escHtml(it.barkod)}</td>` : ''}<td class="font-bold">${escHtml(it.ad)}</td><td class="text-right">${it.miktar}</td><td>${escHtml(it.birim)}</td><td class="text-right">${fmtMoney(it.fiyat)}</td><td class="text-right font-bold">${fmtMoney(it.tot)}</td></tr>`).join('');
+                h += `<tr class="sub-wrap-row"><td colspan="${colSpan}"><table class="erp-sub"><thead><tr>${detailed ? '<th>Barkod</th>' : ''}<th>Malzeme Adı</th><th class="text-right">Miktar</th><th>Birim</th><th class="text-right">Birim Fiyat</th><th class="text-right">Satır Toplamı</th></tr></thead><tbody>${subRows}</tbody></table></td></tr>`;
+                return h;
             }).join('');
-            const extraTh = detailed ? '<th>Barkod</th><th>Proje / Şantiye</th><th>Kullanıcı</th><th>Açıklama</th>' : '';
-            const colSpan = detailed ? 8 : 4;
+
+            const extraTh = detailed ? '<th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
             const title = detailed
-                ? (isGiris ? 'DETAYLI STOK GİRİŞ EKSTRESİ (YEŞİL RAPOR)' : 'DETAYLI STOK ÇIKIŞ EKSTRESİ (KIRMIZI RAPOR)')
-                : (isGiris ? 'STOK GİRİŞ EKSTRESİ (YEŞİL RAPOR)' : 'STOK ÇIKIŞ EKSTRESİ (KIRMIZI RAPOR)');
-            triggerPrintHtml(title, `<table class="print-table"><thead><tr><th>Tarih</th><th>İrsaliye No</th><th>Malzeme Adı</th>${extraTh}<th>Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:${bgColor} !important; color:${textColor} !important;"><td colspan="${colSpan}">GENEL TOPLAM (${list.length} Hareket)</td><td class="text-right">${topMiktar} Birim</td><td></td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
+                ? (isGiris ? 'DETAYLI STOK GİRİŞ EKSTRESİ' : 'DETAYLI STOK ÇIKIŞ EKSTRESİ')
+                : (isGiris ? 'STOK GİRİŞ EKSTRESİ' : 'STOK ÇIKIŞ EKSTRESİ');
+            const filterNote = fSh.q ? `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama Filtresi:</strong> "${escHtml(fSh.q)}"</div>` : '';
+            const footer = `<div class="tot-footer"><span>GENEL TOPLAM (${list.length} Hareket)</span><span>Miktar: ${topMiktar} Birim &nbsp;|&nbsp; Toplam: ${fmtMoney(topTutar)}</span></div>`;
+            triggerPrintHtml(title, `${filterNote}<table class="erp-main"><thead><tr><th>Tarih</th><th>İrsaliye No</th><th>Cari</th>${extraTh}<th>Açıklama</th><th class="text-right">Fiş Toplamı</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, detailed);
         }
 
         function printBarkodEtiket(stokId) {
@@ -9802,7 +10172,7 @@ function editPersonelModal(prsId) {
                 ${buildBarcodeSvg(s.barkod)}
                 <div style="font-size:14px; font-weight:800; margin-top:4px;">Fiyat: ${fmtMoney(s.satisFiyat)} / ${escHtml(s.birim)}</div>
             </div>`;
-            triggerPrintHtml('ÜRÜN BARKOD ETİKETİ', html);
+            triggerPrintHtml('ÜRÜN BARKOD ETİKETİ', html, false);
         }
 
         function printTopluBarkod() {
@@ -9814,7 +10184,7 @@ function editPersonelModal(prsId) {
                     <div style="font-weight:800; font-size:11px;">${fmtMoney(s.satisFiyat)}</div>
                 </div>
             `).join('');
-            triggerPrintHtml('TOPLU ÜRÜN BARKOD ETİKET LİSTESİ', `<div class="barcode-grid">${cards}</div>`);
+            triggerPrintHtml('TOPLU ÜRÜN BARKOD ETİKET LİSTESİ', `<div class="barcode-grid">${cards}</div>`, false);
         }
 
         function printProjeMalzemeEkstre() {
@@ -9837,9 +10207,10 @@ function editPersonelModal(prsId) {
                 const tot = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
                 if (sh.tip === 'GIRIS') topGiris += tot; else topCikis += tot;
                 const yonTxt = sh.isIade ? (sh.tip === 'GIRIS' ? 'Satış İadesi (Giriş)' : 'Alış İadesi (Çıkış)') : (sh.tip === 'GIRIS' ? 'Gelen Malzeme (Giriş)' : 'Giden Malzeme (Çıkış)');
-                return `<tr><td>${escHtml(sh.tarih)}</td><td>${escHtml(sh.belgeNo)}</td><td>${escHtml(p ? p.ad : sh.projeId)}</td><td>${yonTxt}</td><td class="font-bold">${escHtml(s ? s.ad : sh.stokId)}</td><td>${escHtml(c ? c.unvan : '-')}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s ? s.birim : '')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
+                return `<tr class="parent-row ${sh.tip === 'GIRIS' ? 'row-stok-giris' : 'row-stok-cikis'}"><td style="white-space:nowrap;">${escHtml(fmtDateTR(sh.tarih))}</td><td>${escHtml(sh.belgeNo)}</td><td><span class="badge-prj">${escHtml(p ? p.ad : sh.projeId)}</span></td><td>${yonTxt}</td><td class="font-bold">${escHtml(s ? s.ad : sh.stokId)}</td><td>${escHtml(c ? c.unvan : '-')}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s ? s.birim : '')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
             }).join('');
-            triggerPrintHtml('PROJE / ŞANTİYE GELEN & GİDEN MALZEME EKSTRESİ', `<table class="print-table"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Proje / Şantiye</th><th>Yön</th><th>Malzeme</th><th>İlgili Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="7">GELEN: ${fmtMoney(topGiris)} | GİDEN: ${fmtMoney(topCikis)}</td><td colspan="2" class="text-right">${shList.length} Hareket</td></tr></tbody></table>`);
+            const footer = `<div class="tot-footer"><span>PROJE MALZEME ÖZETİ (${shList.length} Hareket)</span><span>Gelen: ${fmtMoney(topGiris)} &nbsp;|&nbsp; Giden: ${fmtMoney(topCikis)}</span></div>`;
+            triggerPrintHtml('PROJE / ŞANTİYE GELEN & GİDEN MALZEME EKSTRESİ', `<table class="erp-main"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Proje / Şantiye</th><th>Yön</th><th>Malzeme</th><th>İlgili Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, true);
         }
 
         function printProjeEkstre(detailed = false) {
@@ -9864,11 +10235,11 @@ function editPersonelModal(prsId) {
                 const kasaObj = pg.kasaRefId ? db.kasaHareketleri.find(kh => kh.id === pg.kasaRefId) : null;
                 const kasaAd = kasaObj ? (db.kasalar.find(k => k.id === kasaObj.kasaId)?.ad || kasaObj.kasaId) : (pg.stokRefId ? 'Stok Hareketi' : '-');
                 const extraCols = detailed ? `<td>${escHtml(p?.kod || '-')}</td><td>${escHtml(kasaAd)}</td><td>${escHtml(pg.kullanici || '-')}</td>` : '';
-                return `<tr><td>${escHtml(pg.tarih)}</td>${extraCols}<td>${escHtml(p?p.ad:pg.projeId)}</td><td>${yon==='GELIR'?'GELİR (+)':'GİDER (-)'}</td><td>${escHtml(pg.kategori)}</td><td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(pg.aciklama)}</td><td class="text-right font-bold">${yon==='GELIR'?'+':'-'}${fmtMoney(amt)}</td></tr>`;
+                return `<tr class="parent-row"><td style="white-space:nowrap;">${escHtml(fmtDateTR(pg.tarih))}</td>${extraCols}<td><span class="badge-prj">${escHtml(p?p.ad:pg.projeId)}</span></td><td>${yon==='GELIR'?'GELİR (+)':'GİDER (-)'}</td><td>${escHtml(pg.kategori)}</td><td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(pg.aciklama)}</td><td class="text-right font-bold ${yon==='GELIR'?'amt-pos':'amt-neg'}">${yon==='GELIR'?'+':'-'}${fmtMoney(amt)}</td></tr>`;
             }).join('');
             const extraTh = detailed ? '<th>Proje Kodu</th><th>Kaynak (Kasa / Stok)</th><th>Kullanıcı</th>' : '';
-            const colSpan = detailed ? 9 : 6;
-            triggerPrintHtml(detailed ? 'DETAYLI PROJE & TAŞERON GELİR-GİDER EKSTRESİ' : 'PROJE & TAŞERON GELİR-GİDER EKSTRESİ', `<table class="print-table"><thead><tr><th>Tarih</th>${extraTh}<th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="${colSpan}">TOPLAM GELİR: +${fmtMoney(topGelir)} | TOPLAM GİDER: -${fmtMoney(topGider)} | NET KÂR:</td><td class="text-right">${fmtMoney(topGelir - topGider)}</td></tr></tbody></table>`);
+            const footer = `<div class="tot-footer"><span>PROJE GENEL ÖZETİ (${filtered.length} Kayıt)</span><span>Gelir: +${fmtMoney(topGelir)} &nbsp;|&nbsp; Gider: -${fmtMoney(topGider)} &nbsp;|&nbsp; Net: ${fmtMoney(topGelir - topGider)}</span></div>`;
+            triggerPrintHtml(detailed ? 'DETAYLI PROJE & TAŞERON GELİR-GİDER EKSTRESİ' : 'PROJE & TAŞERON GELİR-GİDER EKSTRESİ', `<table class="erp-main"><thead><tr><th>Tarih</th>${extraTh}<th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, detailed);
         }
 
         function printTeklifBelge(id) {
@@ -9882,10 +10253,10 @@ function editPersonelModal(prsId) {
             }).join('');
             const body = `
                 <div style="margin-bottom:8px; padding:8px; border:1px solid #94a3b8; background:#f8fafc;">
-                    <strong>Belge No:</strong> ${escHtml(t.belgeNo)} | <strong>Tarih:</strong> ${escHtml(t.tarih)} | <strong>Durum:</strong> ${escHtml(t.onayDurumu)}<br>
+                    <strong>Belge No:</strong> ${escHtml(t.belgeNo)} | <strong>Tarih:</strong> ${escHtml(fmtDateTR(t.tarih))} | <strong>Durum:</strong> ${escHtml(t.onayDurumu)}<br>
                     <strong>Sayın / Firma:</strong> ${escHtml(c ? c.unvan : t.cariId)} | <strong>Ödeme Koşulu:</strong> ${escHtml(t.odemeKosul)}
                 </div>
-                <table class="print-table">
+                <table class="erp-main">
                     <thead><tr><th>#</th><th>Malzeme / Hizmet Tanımı</th><th>Birim</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">KDV</th><th class="text-right">Toplam</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table>
@@ -9912,7 +10283,7 @@ function editPersonelModal(prsId) {
                 const gUcret = p.ucretTipi === 'Günlük Yevmiye' ? Number(p.ucret) : (Number(p.ucret) / 30);
                 return `<tr><td class="font-bold">${escHtml(p.adSoyad)}</td><td>${escHtml(p.gorev)}</td><td class="text-center font-bold">${net}</td><td class="text-right font-bold">${fmtMoney(net * gUcret)}</td></tr>`;
             }).join('');
-            triggerPrintHtml(`AYLIK PUANTAJ ÖZETİ (${puantajAyStr})`, `<table class="print-table"><thead><tr><th>Personel</th><th>Görev</th><th class="text-center">Net Çalışma Günü</th><th class="text-right">Hak Ediş Tutarı</th></tr></thead><tbody>${rows}</tbody></table>`);
+            triggerPrintHtml(`AYLIK PUANTAJ ÖZETİ (${puantajAyStr})`, `<table class="erp-main"><thead><tr><th>Personel</th><th>Görev</th><th class="text-center">Net Çalışma Günü</th><th class="text-right">Hak Ediş Tutarı</th></tr></thead><tbody>${rows}</tbody></table>`);
         }
 
         function printPersonelEkstre(prsId) {
@@ -9921,13 +10292,13 @@ function editPersonelModal(prsId) {
                     const s = calcPersonelSummary(p.id);
                     return `<tr><td class="font-bold">${escHtml(p.adSoyad)}</td><td>${escHtml(p.gorev)}</td><td>${escHtml(p.durum || 'Aktif')}</td><td class="text-right">${fmtMoney(s.hakEdis)}</td><td class="text-right">${fmtMoney(s.odenen)}</td><td class="text-right font-bold">${fmtMoney(s.kalan)}</td></tr>`;
                 }).join('');
-                triggerPrintHtml('GENEL PERSONEL MAAŞ & AVANS EKSTRESİ', `<table class="print-table"><thead><tr><th>Personel</th><th>Görev</th><th>Durum</th><th class="text-right">Hak Ediş</th><th class="text-right">Ödenen</th><th class="text-right">Kalan</th></tr></thead><tbody>${rows}</tbody></table>`);
+                triggerPrintHtml('GENEL PERSONEL MAAŞ & AVANS EKSTRESİ', `<table class="erp-main"><thead><tr><th>Personel</th><th>Görev</th><th>Durum</th><th class="text-right">Hak Ediş</th><th class="text-right">Ödenen</th><th class="text-right">Kalan</th></tr></thead><tbody>${rows}</tbody></table>`);
             } else {
                 const p = db.personeller.find(x => x.id === prsId);
                 if (!p) return;
                 const movs = db.personelHareketleri.filter(ph => ph.personelId === prsId);
-                const rows = movs.map(ph => `<tr><td>${escHtml(ph.tarih)}</td><td>${ph.tip==='TAHAKKUK'?'Hak Ediş (+)':'Ödeme (-)'}</td><td>${escHtml(ph.aciklama)}</td><td class="text-right font-bold">${fmtMoney(ph.tutar)}</td></tr>`).join('');
-                triggerPrintHtml(`PERSONEL HESAP EKSTRESİ - ${p.adSoyad}`, `<table class="print-table"><thead><tr><th>Tarih</th><th>Tür</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>`);
+                const rows = movs.map(ph => `<tr><td>${escHtml(fmtDateTR(ph.tarih))}</td><td>${ph.tip==='TAHAKKUK'?'Hak Ediş (+)':'Ödeme (-)'}</td><td>${escHtml(ph.aciklama)}</td><td class="text-right font-bold">${fmtMoney(ph.tutar)}</td></tr>`).join('');
+                triggerPrintHtml(`PERSONEL HESAP EKSTRESİ - ${p.adSoyad}`, `<table class="erp-main"><thead><tr><th>Tarih</th><th>Tür</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>`);
             }
         }
 
