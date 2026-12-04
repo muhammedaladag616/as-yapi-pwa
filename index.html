@@ -4199,7 +4199,8 @@ db = {
                                 <div class="panel-title">
                                     <span>📋 TÜM CARİLERDE ARAMA & ÖDEME ANALİZ SONUÇLARI</span>
                                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                        <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printCariEkstre('ALL')">🖨️ Arama Sonucunu Yazdır / PDF</button>
+                                        <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printCariEkstre('ALL', false)">🖨️ Arama Sonucunu Yazdır / PDF</button>
+                                    <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printCariEkstre('ALL', true)">📄 Detaylı Ekstre PDF</button>
                                         <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportCariCSV('ALL')">📊 Excel İndir (.xls)</button>
                                     </div>
                                 </div>
@@ -4253,7 +4254,8 @@ db = {
                                 <div class="panel-title">
                                     <span>📋 TÜM CARİLER GENEL KONSOLİDE EKSTRESİ</span>
                                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                        <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printCariEkstre('ALL')">🖨️ Toplu Ekstre Yazdır / PDF</button>
+                                        <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printCariEkstre('ALL', false)">🖨️ Toplu Ekstre Yazdır / PDF</button>
+                                    <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printCariEkstre('ALL', true)">📄 Detaylı Ekstre PDF</button>
                                         <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportCariCSV('ALL')">📊 Excel İndir (.xls)</button>
                                     </div>
                                 </div>
@@ -4316,7 +4318,8 @@ db = {
                             <div class="panel-title">
                                 <span>📄 TEKİL CARİ HESAP EKSTRESİ: ${escHtml(c ? c.unvan : '')}</span>
                                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                    <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printCariEkstre('${selectedCariId}')">🖨️ Yazdır / PDF Önizle</button>
+                                    <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printCariEkstre('${selectedCariId}', false)">🖨️ Yazdır / PDF Önizle</button>
+                                    <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printCariEkstre('${selectedCariId}', true)">📄 Detaylı Ekstre PDF</button>
                                     <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportCariCSV('${selectedCariId}')">📊 Excel İndir (.xls)</button>
                                 </div>
                             </div>
@@ -4501,6 +4504,7 @@ db = {
                         : (kh.tip === 'GIRIS' ? `Tahsilat (${kh.odemeTuru})` : `Ödeme (${kh.odemeTuru})`);
                     list.push({
                         source: 'KASA', refId: kh.id, tarih: kh.tarih, belgeNo: kh.belgeNo,
+                        kasaId: kh.kasaId || '', projeId: kh.projeId || '', kullanici: kh.kullanici || '',
                         tur: turLabel,
                         aciklama: kh.aciklama,
                         borc: kh.tip === 'CIKIS' ? Number(kh.tutar) : 0,
@@ -4514,6 +4518,7 @@ db = {
                     const tutar = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
                     list.push({
                         source: 'STOK', refId: sh.id, tarih: sh.tarih, belgeNo: sh.belgeNo,
+                        kasaId: '', projeId: sh.projeId || '', kullanici: sh.kullanici || '',
                         tur: sh.isIade ? (sh.tip === 'GIRIS' ? 'Satış İadesi (Stok Giriş)' : 'Alış İadesi (Stok Çıkış)') : (sh.tip === 'CIKIS' ? 'Mal Satışı (Stok Çıkış)' : 'Mal Alışı (Stok Giriş)'),
                         aciklama: `${stk ? stk.ad : sh.stokId} (${sh.miktar} ${stk ? stk.birim : ''}) - ${sh.aciklama}`,
                         borc: sh.tip === 'CIKIS' ? tutar : 0,
@@ -4530,6 +4535,7 @@ db = {
                         : `Sözleşme Bedeli (${t.belgeNo})`;
                     list.push({
                         source: 'SOZLESME', refId: t.id, tarih: t.tarih, belgeNo: t.belgeNo,
+                        kasaId: '', projeId: t.projeId || '', kullanici: t.kullanici || '',
                         tur: t.tur,
                         aciklama: kalemOzet,
                         borc: isTaseron ? 0 : bedel,
@@ -4906,7 +4912,8 @@ db = {
                         <div class="panel-title">
                             <span>📊 KASA EKSTRESİ VE ÖDEME TÜRÜ ANALİZİ</span>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printKasaEkstre()">🖨️ Yazdır / PDF Önizle</button>
+                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printKasaEkstre(false)">🖨️ Yazdır / PDF Önizle</button>
+                                <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printKasaEkstre(true)">📄 Detaylı Kasa Ekstresi PDF</button>
                                 <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportKasaCSV()">📊 Excel İndir (.xls)</button>
                             </div>
                         </div>
@@ -5059,6 +5066,7 @@ db = {
             const hasAccess = canModifyRecord(kh, kh.kasaId);
             const kasaOpts = getAllowedKasalar().map(k => `<option value="${k.id}" ${k.id===kh.kasaId?'selected':''}>${escHtml(k.id)} - ${escHtml(k.ad)}</option>`).join('');
             const cariOpts = `<option value="">-- Cari Seçimsiz --</option>` + db.cariler.map(c => `<option value="${c.id}" ${c.id===kh.cariId?'selected':''}>${escHtml(c.id)} - ${escHtml(c.unvan)}</option>`).join('');
+            const projeOpts = `<option value="">-- Proje Yok --</option>` + db.projeler.map(p => `<option value="${p.id}" ${p.id===kh.projeId?'selected':''}>${escHtml(p.kod)} - ${escHtml(p.ad)}</option>`).join('');
             const isVirman = Boolean(kh.virmanRef || kh.cariVirmanRef);
             openEditModal(
                 (hasAccess ? '✏️ Kasa Hareketi Düzenle (' : '🛡️ Yönetici Onaylı Düzenleme Talebi (') + kh.belgeNo + ')',
@@ -5066,6 +5074,7 @@ db = {
                     <div class="form-group"><label>Tarih</label><input type="date" id="edKhTarih" class="win-input" value="${kh.tarih}"></div>
                     <div class="form-group"><label>Kasa</label><select id="edKhKasa" class="win-select" ${isVirman || !kh.kasaId ? 'disabled' : ''}>${kasaOpts}</select></div>
                     ${!isVirman ? `<div class="form-group"><label>İlgili Cari (Başka Cariye Aktar)</label><select id="edKhCari" class="win-select">${cariOpts}</select></div>` : ''}
+                    ${!isVirman ? `<div class="form-group"><label>İlgili Proje / Şantiye</label><select id="edKhProje" class="win-select">${projeOpts}</select></div>` : ''}
                     <div class="form-group"><label>Tutar (₺)</label><input type="number" step="0.01" id="edKhTutar" class="win-input" value="${kh.tutar}"></div>
                     <div class="form-group"><label>Açıklama</label><input type="text" id="edKhAciklama" class="win-input" value="${escHtml(kh.aciklama)}"></div>
                 </div>`,
@@ -5076,6 +5085,7 @@ db = {
                     const yeniAcik = document.getElementById('edKhAciklama').value.trim();
                     const yeniKasa = document.getElementById('edKhKasa').value;
                     const yeniCari = document.getElementById('edKhCari') ? document.getElementById('edKhCari').value : kh.cariId;
+                    const yeniProje = document.getElementById('edKhProje') ? document.getElementById('edKhProje').value : kh.projeId;
                     closeEditModal();
 
                     if (!hasAccess) {
@@ -5112,15 +5122,34 @@ db = {
                             kh.tarih = yeniTarih;
                             if (kh.kasaId) kh.kasaId = yeniKasa;
                             kh.cariId = yeniCari;
+                            kh.projeId = yeniProje;
                             kh.tutar = yeniTutar;
                             kh.aciklama = yeniAcik;
-                            db.projeGiderleri.forEach(pg => {
-                                if (pg.kasaRefId === kh.id) {
-                                    pg.cariId = yeniCari;
-                                    pg.tarih = yeniTarih;
-                                    pg.tutar = yeniTutar;
+                            const existingPg = db.projeGiderleri.find(pg => pg.kasaRefId === kh.id);
+                            if (yeniProje) {
+                                if (existingPg) {
+                                    existingPg.projeId = yeniProje;
+                                    existingPg.cariId = yeniCari;
+                                    existingPg.tarih = yeniTarih;
+                                    existingPg.tutar = yeniTutar;
+                                    existingPg.aciklama = yeniAcik;
+                                } else {
+                                    db.projeGiderleri.push({
+                                        id: 'PG-' + Date.now(),
+                                        kasaRefId: kh.id,
+                                        tarih: yeniTarih,
+                                        projeId: yeniProje,
+                                        yon: kh.tip === 'GIRIS' ? 'GELIR' : 'GIDER',
+                                        kategori: kh.odemeTuru || 'Kasa İşlemi',
+                                        cariId: yeniCari,
+                                        tutar: yeniTutar,
+                                        aciklama: yeniAcik,
+                                        kullanici: currentUser.username
+                                    });
                                 }
-                            });
+                            } else if (existingPg) {
+                                db.projeGiderleri = db.projeGiderleri.filter(pg => pg.kasaRefId !== kh.id);
+                            }
                         }
                         saveDB();
                         showToast('✅ Kasa hareketi güncellendi.');
@@ -5152,6 +5181,12 @@ db = {
                 else if (kh.cariVirmanRef) db.kasaHareketleri = db.kasaHareketleri.filter(x => x.cariVirmanRef !== kh.cariVirmanRef);
                 else db.kasaHareketleri = db.kasaHareketleri.filter(x => x.id !== khId);
                 db.projeGiderleri = db.projeGiderleri.filter(pg => pg.kasaRefId !== khId);
+                db.personelHareketleri = db.personelHareketleri.filter(ph => {
+                    if (kh.prsRefId && ph.id === kh.prsRefId) return false;
+                    if (ph.kasaRefId && ph.kasaRefId === khId) return false;
+                    if (!kh.prsRefId && ph.tip === 'ODEME' && ph.kasaId === kh.kasaId && ph.tarih === kh.tarih && Number(ph.tutar) === Number(kh.tutar) && String(kh.aciklama || '').includes('Personel Ödemesi')) return false;
+                    return true;
+                });
                 addAuditLog('Kasa Hareketi Silindi', `${kh.belgeNo} (${fmtMoney(kh.tutar)}) silindi.`);
                 saveDB();
                 showToast('🗑️ Kasa hareketi silindi.');
@@ -5767,7 +5802,8 @@ db = {
                         <div class="panel-title">
                             <span>↩️ STOK İADE EKSTRESİ (CARİ BAZLI İADE RAPORU & DÜZENLEME)</span>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printStokIadeEkstre()">🖨️ İade Ekstresi Yazdır / PDF</button>
+                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printStokIadeEkstre(false)">🖨️ İade Ekstresi Yazdır / PDF</button>
+                                <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printStokIadeEkstre(true)">📄 Detaylı İade Ekstresi PDF</button>
                             </div>
                         </div>
                         <div class="filter-toolbar">
@@ -5854,9 +5890,10 @@ db = {
                         <div class="panel-title">
                             <span>${isGiris ? '🟢 STOK GİRİŞ EKSTRESİ (İRSALİYE BAZLI & TOPLU YAZDIRMA)' : '🔴 STOK ÇIKIŞ EKSTRESİ (İRSALİYE BAZLI & TOPLU YAZDIRMA)'}</span>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                <button type="button" class="win-btn ${isGiris ? 'win-btn-success' : 'win-btn-danger'} win-btn-sm" onclick="printStokHareketEkstre('${isGiris ? 'GIRIS' : 'CIKIS'}')">
+                                <button type="button" class="win-btn ${isGiris ? 'win-btn-success' : 'win-btn-danger'} win-btn-sm" onclick="printStokHareketEkstre('${isGiris ? 'GIRIS' : 'CIKIS'}', false)">
                                     🖨️ ${isGiris ? 'Tüm Giriş Listesi PDF' : 'Tüm Çıkış Listesi PDF'}
                                 </button>
+                                <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printStokHareketEkstre('${isGiris ? 'GIRIS' : 'CIKIS'}', true)">📄 Detaylı Ekstre PDF</button>
                                 <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="exportStokHareketCSV('${isGiris ? 'GIRIS' : 'CIKIS'}')">📊 Excel İndir (.xls)</button>
                             </div>
                         </div>
@@ -6109,12 +6146,14 @@ db = {
             const hasAccess = canModifyRecord(sh);
             const stk = db.stoklar.find(s => s.id === sh.stokId);
             const cariOpts = `<option value="">-- Cari Seçimsiz --</option>` + db.cariler.map(c => `<option value="${c.id}" ${c.id===sh.cariId?'selected':''}>${escHtml(c.id)} - ${escHtml(c.unvan)}</option>`).join('');
+            const projeOpts = `<option value="">-- Proje Yok --</option>` + db.projeler.map(p => `<option value="${p.id}" ${p.id===sh.projeId?'selected':''}>${escHtml(p.kod)} - ${escHtml(p.ad)}</option>`).join('');
             openEditModal(
                 (hasAccess ? '✏️ Stok Hareketi Düzenle (' : '🛡️ Yönetici Onaylı Stok Hareketi Düzenleme Talebi (') + sh.belgeNo + ')',
                 `<div class="form-grid">
                     <div class="form-group"><label>Tarih</label><input type="date" id="edShTarih" class="win-input" value="${sh.tarih}"></div>
                     <div class="form-group"><label>Malzeme</label><input type="text" class="win-input" value="${escHtml(stk ? stk.ad : sh.stokId)}" disabled></div>
                     <div class="form-group"><label>İlgili Cari (Başka Cariye Aktar)</label><select id="edShCari" class="win-select">${cariOpts}</select></div>
+                    <div class="form-group"><label>İlgili Proje / Şantiye</label><select id="edShProje" class="win-select">${projeOpts}</select></div>
                     <div class="form-group"><label>Miktar</label><input type="number" step="0.01" id="edShMiktar" class="win-input" value="${sh.miktar}"></div>
                     <div class="form-group"><label>Birim Fiyat (₺)</label><input type="number" step="0.01" id="edShFiyat" class="win-input" value="${sh.birimFiyat}"></div>
                     <div class="form-group"><label>Açıklama</label><input type="text" id="edShAciklama" class="win-input" value="${escHtml(sh.aciklama)}"></div>
@@ -6124,6 +6163,7 @@ db = {
                     if (yeniMiktar <= 0) return showToast('Miktar 0\'dan büyük olmalıdır!', true);
                     const yeniTarih = document.getElementById('edShTarih').value || sh.tarih;
                     const yeniCari = document.getElementById('edShCari').value;
+                    const yeniProje = document.getElementById('edShProje') ? document.getElementById('edShProje').value : sh.projeId;
                     const yeniFiyat = Number(document.getElementById('edShFiyat').value) || 0;
                     const yeniAcik = document.getElementById('edShAciklama').value.trim();
                     closeEditModal();
@@ -6139,16 +6179,35 @@ db = {
                         }
                         sh.tarih = yeniTarih;
                         sh.cariId = yeniCari;
+                        sh.projeId = yeniProje;
                         sh.miktar = yeniMiktar;
                         sh.birimFiyat = yeniFiyat;
                         sh.aciklama = yeniAcik;
-                        db.projeGiderleri.forEach(pg => {
-                            if (pg.stokRefId === sh.id) {
-                                pg.cariId = yeniCari;
-                                pg.tarih = yeniTarih;
-                                pg.tutar = yeniMiktar * yeniFiyat;
+                        const existingPg = db.projeGiderleri.find(pg => pg.stokRefId === sh.id);
+                        if (yeniProje) {
+                            if (existingPg) {
+                                existingPg.projeId = yeniProje;
+                                existingPg.cariId = yeniCari;
+                                existingPg.tarih = yeniTarih;
+                                existingPg.tutar = yeniMiktar * yeniFiyat;
+                                existingPg.aciklama = `${stk ? stk.ad : sh.stokId} (${yeniMiktar} ${stk ? stk.birim : ''}) - ${yeniAcik}`;
+                            } else {
+                                db.projeGiderleri.push({
+                                    id: 'PG-' + Date.now(),
+                                    stokRefId: sh.id,
+                                    tarih: yeniTarih,
+                                    projeId: yeniProje,
+                                    yon: sh.tip === 'CIKIS' ? 'GELIR' : 'GIDER',
+                                    kategori: 'Malzeme / Stok',
+                                    cariId: yeniCari,
+                                    tutar: yeniMiktar * yeniFiyat,
+                                    aciklama: `${stk ? stk.ad : sh.stokId} (${yeniMiktar} ${stk ? stk.birim : ''}) - ${yeniAcik}`,
+                                    kullanici: currentUser.username
+                                });
                             }
-                        });
+                        } else if (existingPg) {
+                            db.projeGiderleri = db.projeGiderleri.filter(pg => pg.stokRefId !== sh.id);
+                        }
                         saveDB();
                         showToast('✅ Stok hareketi güncellendi.');
                         openModule(currentModule || 'stok', currentSubTab || 'ekstre_giris');
@@ -6407,7 +6466,8 @@ db = {
                         <div class="panel-title">
                             <span>🏗️ PROJE & TAŞERON GELİR-GİDER EKSTRESİ</span>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printProjeEkstre()">🖨️ Yazdır / PDF Önizle</button>
+                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printProjeEkstre(false)">🖨️ Yazdır / PDF Önizle</button>
+                                <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printProjeEkstre(true)">📄 Detaylı Proje Ekstresi PDF</button>
                                 <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportProjeCSV()">📊 Excel İndir (.xls)</button>
                             </div>
                         </div>
@@ -7725,13 +7785,14 @@ db = {
             const aciklama = document.getElementById('poAciklama').value.trim() || 'Personel Maaş/Avans Ödemesi';
             const p = db.personeller.find(x => x.id === prsId);
             const phId = 'PH-' + Date.now();
+            const khId = 'KH-' + (Date.now() + 1);
 
             db.personelHareketleri.push({
-                id: phId, tarih, personelId: prsId, tip: 'ODEME', kasaId, tutar, aciklama, kullanici: currentUser.username
+                id: phId, kasaRefId: khId, tarih, personelId: prsId, tip: 'ODEME', kasaId, tutar, aciklama, kullanici: currentUser.username
             });
 
             db.kasaHareketleri.push({
-                id: 'KH-' + Date.now(), prsRefId: phId, tarih, kasaId, tip: 'CIKIS', odemeTuru: 'Nakit', cariId: '', projeId: '', belgeNo: 'PRS-' + Math.floor(100 + Math.random() * 899), aciklama: `Personel Ödemesi (${p ? p.adSoyad : prsId}): ${aciklama}`, tutar, kullanici: currentUser.username
+                id: khId, prsRefId: phId, tarih, kasaId, tip: 'CIKIS', odemeTuru: 'Nakit', cariId: '', projeId: '', belgeNo: 'PRS-' + Math.floor(100 + Math.random() * 899), aciklama: `Personel Ödemesi (${p ? p.adSoyad : prsId}): ${aciklama}`, tutar, kullanici: currentUser.username
             });
 
             saveDB();
@@ -7749,7 +7810,7 @@ db = {
             }
             showConfirmModal('Personel Hareketi Silme Onayı', 'Bu personel maaş/tahakkuk kaydını silmek istediğinize emin misiniz?', function() {
                 db.personelHareketleri = db.personelHareketleri.filter(x => x.id !== phId);
-                db.kasaHareketleri = db.kasaHareketleri.filter(kh => kh.prsRefId !== phId);
+                db.kasaHareketleri = db.kasaHareketleri.filter(kh => kh.prsRefId !== phId && (!ph.kasaRefId || kh.id !== ph.kasaRefId));
                 saveDB();
                 showToast('🗑️ Personel hareketi silindi.');
                 openModule('personel', 'ekstre');
@@ -9475,7 +9536,7 @@ function editPersonelModal(prsId) {
             triggerPrintHtml(`SEVK / STOK İRSALİYESİ (${belgeNo})`, infoHtml);
         }
 
-        function printCariEkstre(cariId) {
+        function printCariEkstre(cariId, detailed = false) {
             const fCe = window._filters.cariEkstre;
             const cariGrupFilter = window._cariEkstreGrup || 'ALL';
             const hasDetailFilter = Boolean(fCe.q || fCe.start || fCe.end || fCe.yon !== 'ALL');
@@ -9484,7 +9545,7 @@ function editPersonelModal(prsId) {
                 const filteredCariler = db.cariler.filter(x => cariGrupFilter === 'ALL' || x.tip === cariGrupFilter);
                 let topB = 0, topA = 0;
 
-                if (hasDetailFilter) {
+                if (hasDetailFilter || detailed) {
                     const allMatchingMovs = [];
                     filteredCariler.forEach(c => {
                         getCariMovements(c.id).forEach(m => {
@@ -9498,10 +9559,15 @@ function editPersonelModal(prsId) {
                     allMatchingMovs.sort((a, b) => a.tarih.localeCompare(b.tarih));
                     const rows = allMatchingMovs.map(m => {
                         topB += m.borc; topA += m.alacak;
-                        return `<tr><td>${escHtml(m.tarih)}</td><td class="font-bold">${escHtml(m.cariUnvan)}</td><td>${escHtml(m.belgeNo)}</td><td>${escHtml(m.tur)}</td><td>${escHtml(m.aciklama)}</td><td class="text-right">${m.borc>0?fmtMoney(m.borc):'-'}</td><td class="text-right">${m.alacak>0?fmtMoney(m.alacak):'-'}</td></tr>`;
+                        const kName = m.kasaId ? (db.kasalar.find(k => k.id === m.kasaId)?.ad || m.kasaId) : '-';
+                        const pName = m.projeId ? (db.projeler.find(p => p.id === m.projeId)?.ad || m.projeId) : '-';
+                        const extraCols = detailed ? `<td>${escHtml(kName)}</td><td>${escHtml(pName)}</td><td>${escHtml(m.kullanici || '-')}</td>` : '';
+                        return `<tr><td>${escHtml(m.tarih)}</td><td class="font-bold">${escHtml(m.cariUnvan)}</td><td>${escHtml(m.belgeNo)}</td><td>${escHtml(m.tur)}</td>${extraCols}<td>${escHtml(m.aciklama)}</td><td class="text-right">${m.borc>0?fmtMoney(m.borc):'-'}</td><td class="text-right">${m.alacak>0?fmtMoney(m.alacak):'-'}</td></tr>`;
                     }).join('');
                     const filterInfo = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama / Tarih Filtresi:</strong> ${escHtml(fCe.q || 'Tüm Açıklamalar')} | Tarih: ${fCe.start || 'Başlangıç'} - ${fCe.end || 'Bugün'}</div>`;
-                    triggerPrintHtml('CARİ HAREKET & ÖDEME ARAMA RAPORU', `${filterInfo}<table class="print-table"><thead><tr><th>Tarih</th><th>Cari Unvanı</th><th>Belge</th><th>Tür</th><th>Açıklama</th><th class="text-right">Borç / Ödeme</th><th class="text-right">Alacak / Tahsilat</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="5">FİLTRE GENEL TOPLAMI (${allMatchingMovs.length} İşlem)</td><td class="text-right">${fmtMoney(topB)}</td><td class="text-right">${fmtMoney(topA)}</td></tr></tbody></table>`);
+                    const extraTh = detailed ? '<th>Kasa</th><th>Proje</th><th>Kullanıcı</th>' : '';
+                    const colSpan = detailed ? 8 : 5;
+                    triggerPrintHtml(detailed ? 'DETAYLI CARİ HAREKET EKSTRESİ' : 'CARİ HAREKET & ÖDEME ARAMA RAPORU', `${filterInfo}<table class="print-table"><thead><tr><th>Tarih</th><th>Cari Unvanı</th><th>Belge</th><th>Tür</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç / Ödeme</th><th class="text-right">Alacak / Tahsilat</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="${colSpan}">FİLTRE GENEL TOPLAMI (${allMatchingMovs.length} İşlem)</td><td class="text-right">${fmtMoney(topB)}</td><td class="text-right">${fmtMoney(topA)}</td></tr></tbody></table>`);
                 } else {
                     const rows = filteredCariler.map(c => {
                         const s = calcCariSummary(c.id);
@@ -9523,14 +9589,19 @@ function editPersonelModal(prsId) {
                 let filtB = 0, filtA = 0;
                 const rows = movs.map(m => {
                     filtB += m.borc; filtA += m.alacak;
-                    return `<tr><td>${escHtml(m.tarih)}</td><td>${escHtml(m.belgeNo)}</td><td>${escHtml(m.tur)}</td><td>${escHtml(m.aciklama)}</td><td class="text-right">${m.borc>0?fmtMoney(m.borc):'-'}</td><td class="text-right">${m.alacak>0?fmtMoney(m.alacak):'-'}</td><td class="text-right font-bold">${fmtMoney(Math.abs(m.yuruyen))} ${m.yuruyen>0?'(B)':m.yuruyen<0?'(A)':''}</td></tr>`;
+                    const kName = m.kasaId ? (db.kasalar.find(k => k.id === m.kasaId)?.ad || m.kasaId) : '-';
+                    const pName = m.projeId ? (db.projeler.find(p => p.id === m.projeId)?.ad || m.projeId) : '-';
+                    const extraCols = detailed ? `<td>${escHtml(kName)}</td><td>${escHtml(pName)}</td><td>${escHtml(m.kullanici || '-')}</td>` : '';
+                    return `<tr><td>${escHtml(m.tarih)}</td><td>${escHtml(m.belgeNo)}</td><td>${escHtml(m.tur)}</td>${extraCols}<td>${escHtml(m.aciklama)}</td><td class="text-right">${m.borc>0?fmtMoney(m.borc):'-'}</td><td class="text-right">${m.alacak>0?fmtMoney(m.alacak):'-'}</td><td class="text-right font-bold">${fmtMoney(Math.abs(m.yuruyen))} ${m.yuruyen>0?'(B)':m.yuruyen<0?'(A)':''}</td></tr>`;
                 }).join('');
                 const info = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Cari Hesap:</strong> ${escHtml(c.unvan)} (${escHtml(c.id)}) | Tel: ${escHtml(c.telefon)} | <strong>Güncel Net Bakiye:</strong> ${fmtMoney(Math.abs(sum.bakiye))} ${sum.bakiye>0?'(BORÇLU)':sum.bakiye<0?'(ALACAKLI)':''}${hasDetailFilter ? `<br><strong>Filtre Toplamı:</strong> Borç: ${fmtMoney(filtB)} | Alacak: ${fmtMoney(filtA)}` : ''}</div>`;
-                triggerPrintHtml(`CARİ HESAP EKSTRESİ - ${c.unvan}`, `${info}<table class="print-table"><thead><tr><th>Tarih</th><th>Belge</th><th>İşlem</th><th>Açıklama</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="4">LİSTELENEN HAREKET TOPLAMI</td><td class="text-right">${fmtMoney(filtB)}</td><td class="text-right">${fmtMoney(filtA)}</td><td class="text-right">${fmtMoney(Math.abs(filtB-filtA))}</td></tr></tbody></table>`);
+                const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
+                const colSpan = detailed ? 7 : 4;
+                triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}CARİ HESAP EKSTRESİ - ${c.unvan}`, `${info}<table class="print-table"><thead><tr><th>Tarih</th><th>Belge</th><th>İşlem</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="${colSpan}">LİSTELENEN HAREKET TOPLAMI</td><td class="text-right">${fmtMoney(filtB)}</td><td class="text-right">${fmtMoney(filtA)}</td><td class="text-right">${fmtMoney(Math.abs(filtB-filtA))}</td></tr></tbody></table>`);
             }
         }
 
-        function printKasaEkstre() {
+        function printKasaEkstre(detailed = false) {
             const allowedKasalar = getAllowedKasalar();
             const fKr = window._filters.kasaRapor;
             const list = db.kasaHareketleri.filter(kh => {
@@ -9556,12 +9627,17 @@ function editPersonelModal(prsId) {
             const rows = list.map(kh => {
                 const kObj = db.kasalar.find(k => k.id === kh.kasaId);
                 const cObj = db.cariler.find(c => c.id === kh.cariId);
+                const pObj = db.projeler.find(p => p.id === kh.projeId);
                 const amt = Number(kh.tutar) || 0;
                 if (kh.tip === 'GIRIS') { run += amt; gTop += amt; } else { run -= amt; cTop += amt; }
-                return `<tr><td>${escHtml(kh.tarih)}</td><td>${escHtml(kh.belgeNo)}</td><td>${escHtml(kObj?kObj.ad:kh.kasaId)}</td><td>${escHtml(kh.odemeTuru)}</td><td>${escHtml(cObj?cObj.unvan:'-')}</td><td>${escHtml(kh.aciklama)}</td><td class="text-right amt-pos">${kh.tip==='GIRIS'?'+'+fmtMoney(amt):'-'}</td><td class="text-right amt-neg">${kh.tip==='CIKIS'?'-'+fmtMoney(amt):'-'}</td><td class="text-right font-bold">${fmtMoney(run)}</td></tr>`;
+                const extraCols = detailed ? `<td>${escHtml(pObj?pObj.ad:'-')}</td><td>${escHtml(kh.kullanici||'-')}</td>` : '';
+                return `<tr><td>${escHtml(kh.tarih)}</td><td>${escHtml(kh.belgeNo)}</td><td>${escHtml(kObj?kObj.ad:kh.kasaId)}</td><td>${escHtml(kh.odemeTuru)}</td><td>${escHtml(cObj?cObj.unvan:'-')}</td>${extraCols}<td>${escHtml(kh.aciklama)}</td><td class="text-right amt-pos">${kh.tip==='GIRIS'?'+'+fmtMoney(amt):'-'}</td><td class="text-right amt-neg">${kh.tip==='CIKIS'?'-'+fmtMoney(amt):'-'}</td><td class="text-right font-bold">${fmtMoney(run)}</td></tr>`;
             }).join('');
             const filterNote = fKr.q ? `<div style="margin-bottom:6px; padding:5px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama Filtresi:</strong> "${escHtml(fKr.q)}" (${list.length} İşlem)</div>` : '';
-            triggerPrintHtml('KASA HAREKETLERİ & BAKİYE EKSTRESİ', `${filterNote}<table class="print-table"><thead><tr><th>Tarih</th><th>Belge</th><th>Kasa</th><th>Tür</th><th>Cari</th><th>Açıklama</th><th class="text-right">Giren (+)</th><th class="text-right">Çıkan (-)</th><th class="text-right">Bakiye</th></tr></thead><tbody><tr><td colspan="8" class="font-bold">Dönem Başı Açılış Bakiyesi</td><td class="text-right font-bold">${fmtMoney(acilis)}</td></tr>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="6">FİLTRE / DÖNEM GENEL TOPLAMI</td><td class="text-right amt-pos">+${fmtMoney(gTop)}</td><td class="text-right amt-neg">-${fmtMoney(cTop)}</td><td class="text-right">${fmtMoney(run)}</td></tr></tbody></table>`);
+            const extraTh = detailed ? '<th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
+            const openSpan = detailed ? 10 : 8;
+            const totSpan = detailed ? 8 : 6;
+            triggerPrintHtml(detailed ? 'DETAYLI KASA HAREKETLERİ & BAKİYE EKSTRESİ' : 'KASA HAREKETLERİ & BAKİYE EKSTRESİ', `${filterNote}<table class="print-table"><thead><tr><th>Tarih</th><th>Belge</th><th>Kasa</th><th>Tür</th><th>Cari</th>${extraTh}<th>Açıklama</th><th class="text-right">Giren (+)</th><th class="text-right">Çıkan (-)</th><th class="text-right">Bakiye</th></tr></thead><tbody><tr><td colspan="${openSpan}" class="font-bold">Dönem Başı Açılış Bakiyesi</td><td class="text-right font-bold">${fmtMoney(acilis)}</td></tr>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="${totSpan}">FİLTRE / DÖNEM GENEL TOPLAMI</td><td class="text-right amt-pos">+${fmtMoney(gTop)}</td><td class="text-right amt-neg">-${fmtMoney(cTop)}</td><td class="text-right">${fmtMoney(run)}</td></tr></tbody></table>`);
         }
 
         function printMevcutStok() {
@@ -9581,7 +9657,7 @@ function editPersonelModal(prsId) {
             triggerPrintHtml('MEVCUT STOK ENVANTER EKSTRESİ', `<table class="print-table"><thead><tr><th>Kod</th><th>Barkod</th><th>Malzeme Adı</th><th class="text-right">Mevcut Miktar</th><th class="text-right">Alış Fiyatı</th><th class="text-right">Maliyet Değeri</th><th class="text-right">Satış Değeri</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="5">TOPLAM STOK DEĞERİ (${filtered.length} Kalem)</td><td class="text-right">${fmtMoney(topMal)}</td><td class="text-right">${fmtMoney(topSat)}</td></tr></tbody></table>`);
         }
 
-        function printStokIadeEkstre() {
+        function printStokIadeEkstre(detailed = false) {
             const fSh = window._filters.stokHareket;
             const list = db.stokHareketleri.filter(x => {
                 if (!x.isIade) return false;
@@ -9595,16 +9671,20 @@ function editPersonelModal(prsId) {
             const rows = list.map(sh => {
                 const s = db.stoklar.find(st => st.id === sh.stokId);
                 const c = db.cariler.find(ca => ca.id === sh.cariId);
+                const p = db.projeler.find(pr => pr.id === sh.projeId);
                 const tot = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
                 topTutar += tot; topMiktar += Number(sh.miktar) || 0;
                 const turTxt = sh.tip === 'GIRIS' ? 'Satış İadesi (Giriş)' : 'Alış İadesi (Çıkış)';
-                return `<tr><td>${escHtml(sh.tarih)}</td><td>${escHtml(sh.belgeNo)}</td><td>${turTxt}</td><td class="font-bold">${escHtml(s?s.ad:sh.stokId)}</td><td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(sh.aciklama)}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s?s.birim:'')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
+                const extraCols = detailed ? `<td>${escHtml(s?.barkod || '-')}</td><td>${escHtml(p ? p.ad : '-')}</td><td>${escHtml(sh.kullanici || '-')}</td>` : '';
+                return `<tr><td>${escHtml(sh.tarih)}</td><td>${escHtml(sh.belgeNo)}</td><td>${turTxt}</td><td class="font-bold">${escHtml(s?s.ad:sh.stokId)}</td>${extraCols}<td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(sh.aciklama)}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s?s.birim:'')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
             }).join('');
             const cariBaslik = fSh.cariId !== 'ALL' ? (db.cariler.find(c => c.id === fSh.cariId)?.unvan || '') : 'TÜM CARİLER';
-            triggerPrintHtml(`STOK İADE EKSTRESİ (${cariBaslik})`, `<table class="print-table"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Tür</th><th>Malzeme Adı</th><th>Cari</th><th>Açıklama</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#fef3c7;"><td colspan="6">GENEL TOPLAM (${list.length} İade Hareketi)</td><td class="text-right">${topMiktar} Birim</td><td></td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
+            const extraTh = detailed ? '<th>Barkod</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
+            const colSpan = detailed ? 9 : 6;
+            triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}STOK İADE EKSTRESİ (${cariBaslik})`, `<table class="print-table"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Tür</th><th>Malzeme Adı</th>${extraTh}<th>Cari</th><th>Açıklama</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#fef3c7;"><td colspan="${colSpan}">GENEL TOPLAM (${list.length} İade Hareketi)</td><td class="text-right">${topMiktar} Birim</td><td></td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
         }
 
-        function printStokHareketEkstre(tip) {
+        function printStokHareketEkstre(tip, detailed = false) {
             const isGiris = tip === 'GIRIS';
             const fSh = window._filters.stokHareket;
             const list = db.stokHareketleri.filter(x => {
@@ -9621,11 +9701,18 @@ function editPersonelModal(prsId) {
             const rows = list.map(sh => {
                 const s = db.stoklar.find(st => st.id === sh.stokId);
                 const c = db.cariler.find(ca => ca.id === sh.cariId);
+                const p = db.projeler.find(pr => pr.id === sh.projeId);
                 const tot = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
                 topTutar += tot; topMiktar += Number(sh.miktar) || 0;
-                return `<tr style="background:${bgColor} !important; color:${textColor} !important;"><td>${escHtml(sh.tarih)}</td><td>${escHtml(sh.belgeNo)}</td><td class="font-bold">${escHtml(s?s.ad:sh.stokId)}</td><td>${escHtml(c?c.unvan:'-')}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s?s.birim:'')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
+                const extraCols = detailed ? `<td>${escHtml(s?.barkod || '-')}</td><td>${escHtml(p ? p.ad : '-')}</td><td>${escHtml(sh.kullanici || '-')}</td><td>${escHtml(sh.aciklama || '-')}</td>` : '';
+                return `<tr style="background:${bgColor} !important; color:${textColor} !important;"><td>${escHtml(sh.tarih)}</td><td>${escHtml(sh.belgeNo)}</td><td class="font-bold">${escHtml(s?s.ad:sh.stokId)}</td>${extraCols}<td>${escHtml(c?c.unvan:'-')}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s?s.birim:'')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
             }).join('');
-            triggerPrintHtml(isGiris ? 'STOK GİRİŞ EKSTRESİ (YEŞİL RAPOR)' : 'STOK ÇIKIŞ EKSTRESİ (KIRMIZI RAPOR)', `<table class="print-table"><thead><tr><th>Tarih</th><th>İrsaliye No</th><th>Malzeme Adı</th><th>Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:${bgColor} !important; color:${textColor} !important;"><td colspan="4">GENEL TOPLAM (${list.length} Hareket)</td><td class="text-right">${topMiktar} Birim</td><td></td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
+            const extraTh = detailed ? '<th>Barkod</th><th>Proje / Şantiye</th><th>Kullanıcı</th><th>Açıklama</th>' : '';
+            const colSpan = detailed ? 8 : 4;
+            const title = detailed
+                ? (isGiris ? 'DETAYLI STOK GİRİŞ EKSTRESİ (YEŞİL RAPOR)' : 'DETAYLI STOK ÇIKIŞ EKSTRESİ (KIRMIZI RAPOR)')
+                : (isGiris ? 'STOK GİRİŞ EKSTRESİ (YEŞİL RAPOR)' : 'STOK ÇIKIŞ EKSTRESİ (KIRMIZI RAPOR)');
+            triggerPrintHtml(title, `<table class="print-table"><thead><tr><th>Tarih</th><th>İrsaliye No</th><th>Malzeme Adı</th>${extraTh}<th>Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:${bgColor} !important; color:${textColor} !important;"><td colspan="${colSpan}">GENEL TOPLAM (${list.length} Hareket)</td><td class="text-right">${topMiktar} Birim</td><td></td><td class="text-right">${fmtMoney(topTutar)}</td></tr></tbody></table>`);
         }
 
         function printBarkodEtiket(stokId) {
@@ -9652,7 +9739,7 @@ function editPersonelModal(prsId) {
             triggerPrintHtml('TOPLU ÜRÜN BARKOD ETİKET LİSTESİ', `<div class="barcode-grid">${cards}</div>`);
         }
 
-        function printProjeEkstre() {
+        function printProjeEkstre(detailed = false) {
             const fPo = window._filters.projeOzet;
             const filtered = db.projeGiderleri.filter(pg => {
                 if (selectedProjeFilterId !== 'ALL' && pg.projeId !== selectedProjeFilterId) return false;
@@ -9671,9 +9758,14 @@ function editPersonelModal(prsId) {
                 const yon = pg.yon || 'GIDER';
                 const amt = Number(pg.tutar) || 0;
                 if (yon === 'GELIR') topGelir += amt; else topGider += amt;
-                return `<tr><td>${escHtml(pg.tarih)}</td><td>${escHtml(p?p.ad:pg.projeId)}</td><td>${yon==='GELIR'?'GELİR (+)':'GİDER (-)'}</td><td>${escHtml(pg.kategori)}</td><td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(pg.aciklama)}</td><td class="text-right font-bold">${yon==='GELIR'?'+':'-'}${fmtMoney(amt)}</td></tr>`;
+                const kasaObj = pg.kasaRefId ? db.kasaHareketleri.find(kh => kh.id === pg.kasaRefId) : null;
+                const kasaAd = kasaObj ? (db.kasalar.find(k => k.id === kasaObj.kasaId)?.ad || kasaObj.kasaId) : (pg.stokRefId ? 'Stok Hareketi' : '-');
+                const extraCols = detailed ? `<td>${escHtml(p?.kod || '-')}</td><td>${escHtml(kasaAd)}</td><td>${escHtml(pg.kullanici || '-')}</td>` : '';
+                return `<tr><td>${escHtml(pg.tarih)}</td>${extraCols}<td>${escHtml(p?p.ad:pg.projeId)}</td><td>${yon==='GELIR'?'GELİR (+)':'GİDER (-)'}</td><td>${escHtml(pg.kategori)}</td><td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(pg.aciklama)}</td><td class="text-right font-bold">${yon==='GELIR'?'+':'-'}${fmtMoney(amt)}</td></tr>`;
             }).join('');
-            triggerPrintHtml('PROJE & TAŞERON GELİR-GİDER EKSTRESİ', `<table class="print-table"><thead><tr><th>Tarih</th><th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="6">TOPLAM GELİR: +${fmtMoney(topGelir)} | TOPLAM GİDER: -${fmtMoney(topGider)} | NET KÂR:</td><td class="text-right">${fmtMoney(topGelir - topGider)}</td></tr></tbody></table>`);
+            const extraTh = detailed ? '<th>Proje Kodu</th><th>Kaynak (Kasa / Stok)</th><th>Kullanıcı</th>' : '';
+            const colSpan = detailed ? 9 : 6;
+            triggerPrintHtml(detailed ? 'DETAYLI PROJE & TAŞERON GELİR-GİDER EKSTRESİ' : 'PROJE & TAŞERON GELİR-GİDER EKSTRESİ', `<table class="print-table"><thead><tr><th>Tarih</th>${extraTh}<th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="${colSpan}">TOPLAM GELİR: +${fmtMoney(topGelir)} | TOPLAM GİDER: -${fmtMoney(topGider)} | NET KÂR:</td><td class="text-right">${fmtMoney(topGelir - topGider)}</td></tr></tbody></table>`);
         }
 
         function printTeklifBelge(id) {
