@@ -9031,13 +9031,11 @@ function editPersonelModal(prsId) {
             try {
                 const rendered = renderPdfPagesFromEl(paper);
                 lastRenderedPdfCache = rendered;
-                const pageImgsHtml = rendered.pages.map((c, idx) => {
-                    const dataUrl = c.toDataURL('image/jpeg', 0.94);
-                    return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" style="width:100%; height:auto; display:block; background:#fff;${idx < rendered.pages.length - 1 ? ' margin-bottom:14px; box-shadow:0 2px 8px rgba(15,23,42,0.18);' : ''}" />`;
+                const pageImgsHtml = rendered.pageDataUrls.map((dataUrl, idx) => {
+                    return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" style="width:100%; height:auto; display:block; background:#fff;${idx < rendered.pageDataUrls.length - 1 ? ' margin-bottom:14px; box-shadow:0 2px 8px rgba(15,23,42,0.18);' : ''}" />`;
                 }).join('');
                 if (paper) paper.innerHTML = pageImgsHtml;
-                if (pc) pc.innerHTML = rendered.pages.map((c, idx) => {
-                    const dataUrl = c.toDataURL('image/jpeg', 0.94);
+                if (pc) pc.innerHTML = rendered.pageDataUrls.map((dataUrl, idx) => {
                     return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" />`;
                 }).join('');
             } catch (e) {
@@ -9106,7 +9104,8 @@ function editPersonelModal(prsId) {
         function renderPdfPagesFromEl(paperEl) {
             const titleText = currentPrintTitle || 'AS_YAPI_BELGE';
             const isLand = Boolean(paperEl && paperEl.querySelector('.print-landscape')) || currentPrintLandscape;
-            const scale = 2;
+            const isMobDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 768;
+            const scale = isMobDevice ? 1.5 : 2;
             const W = isLand ? 1754 : 1240, H = isLand ? 1240 : 1754;
             const canvasW = W * scale, canvasH = H * scale;
             const pdfW = isLand ? 842 : 595, pdfH = isLand ? 595 : 842;
@@ -9596,12 +9595,19 @@ function editPersonelModal(prsId) {
                 fCtx.restore();
             });
 
-            return { pages, W: canvasW, H: canvasH, pdfW, pdfH, isLand };
+            const pageDataUrls = pages.map(canvasEl => {
+                const url = canvasEl.toDataURL('image/jpeg', isMobDevice ? 0.90 : 0.94);
+                canvasEl.width = 1;
+                canvasEl.height = 1;
+                return url;
+            });
+
+            return { pageDataUrls, W: canvasW, H: canvasH, pdfW, pdfH, isLand };
         }
 
         function generatePdfBlobFromPreview() {
             const rendered = lastRenderedPdfCache || renderPdfPagesFromEl(document.getElementById('printPreviewPaper'));
-            const { pages, W, H, pdfW, pdfH } = rendered;
+            const { pageDataUrls, W, H, pdfW, pdfH } = rendered;
 
             // Build valid multi-page PDF-1.4 with embedded JPEG images
             const parts = [];
@@ -9622,15 +9628,14 @@ function editPersonelModal(prsId) {
             offsets[1] = byteLen;
             pushStr('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n');
 
-            const pageObjIds = pages.map((_, i) => 3 + i * 3);
+            const pageObjIds = pageDataUrls.map((_, i) => 3 + i * 3);
             offsets[2] = byteLen;
-            pushStr(`2 0 obj << /Type /Pages /Kids [${pageObjIds.map(id => id + ' 0 R').join(' ')}] /Count ${pages.length} >> endobj\n`);
+            pushStr(`2 0 obj << /Type /Pages /Kids [${pageObjIds.map(id => id + ' 0 R').join(' ')}] /Count ${pageDataUrls.length} >> endobj\n`);
 
-            pages.forEach((canvasEl, i) => {
+            pageDataUrls.forEach((dataUrl, i) => {
                 const pageId = 3 + i * 3;
                 const imgId = 4 + i * 3;
                 const contId = 5 + i * 3;
-                const dataUrl = canvasEl.toDataURL('image/jpeg', 0.94);
                 const binStr = atob(dataUrl.split(',')[1]);
                 const imgBytes = new Uint8Array(binStr.length);
                 for (let k = 0; k < binStr.length; k++) imgBytes[k] = binStr.charCodeAt(k);
@@ -9648,7 +9653,7 @@ function editPersonelModal(prsId) {
                 pushStr(`${contId} 0 obj << /Length ${streamStr.length} >> stream\n${streamStr}\nendstream endobj\n`);
             });
 
-            const totalObjs = 2 + pages.length * 3;
+            const totalObjs = 2 + pageDataUrls.length * 3;
             const xrefStart = byteLen;
             pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
             for (let id = 1; id <= totalObjs; id++) {
@@ -9662,9 +9667,8 @@ function editPersonelModal(prsId) {
         function syncPrintContainerWithRenderedPages() {
             const pc = document.getElementById('printContainer');
             if (!pc) return;
-            if (lastRenderedPdfCache && lastRenderedPdfCache.pages && lastRenderedPdfCache.pages.length) {
-                pc.innerHTML = lastRenderedPdfCache.pages.map((c, idx) => {
-                    const dataUrl = c.toDataURL('image/jpeg', 0.94);
+            if (lastRenderedPdfCache && lastRenderedPdfCache.pageDataUrls && lastRenderedPdfCache.pageDataUrls.length) {
+                pc.innerHTML = lastRenderedPdfCache.pageDataUrls.map((dataUrl, idx) => {
                     return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" />`;
                 }).join('');
             } else {
