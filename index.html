@@ -6069,9 +6069,19 @@ db = {
                 }
                 db.stokHareketleri.push(rec);
 
-                if (!isIade && tip === 'CIKIS' && projeId && tutar > 0) {
+                if (!isIade && projeId && tutar > 0) {
                     db.projeGiderleri.push({
-                        id: 'PG-' + Date.now() + '-' + idx, stokRefId: shId, tarih, projeId, yon: 'GIDER', kategori: 'Şantiye Malzeme Sevkiyatı', cariId, kasaId: '', tutar, aciklama: `${item.stk.ad} (${item.miktar} ${item.stk.birim}) - ${belgeNo}`, kullanici: currentUser.username
+                        id: 'PG-' + Date.now() + '-' + idx,
+                        stokRefId: shId,
+                        tarih,
+                        projeId,
+                        yon: 'GIDER',
+                        kategori: tip === 'GIRIS' ? 'Şantiye Malzeme Alışı' : 'Şantiye Malzeme Sevkiyatı',
+                        cariId,
+                        kasaId: '',
+                        tutar,
+                        aciklama: `${item.stk.ad} (${item.miktar} ${item.stk.birim}) - ${belgeNo}`,
+                        kullanici: currentUser.username
                     });
                 }
             });
@@ -6400,6 +6410,7 @@ db = {
         function renderProjeModule(tab) {
             const tabs = `
                 <div class="win-tab ${tab === 'ozet' ? 'active' : ''}" onclick="openModule('proje', 'ozet')">🏗️ Proje Gelir-Gider & Taşeron Ekstresi</div>
+                <div class="win-tab ${tab === 'malzeme' ? 'active' : ''}" onclick="openModule('proje', 'malzeme')">📦 Proje Malzeme Giriş/Çıkış Ekstresi</div>
                 <div class="win-tab ${tab === 'gider' ? 'active' : ''}" onclick="openModule('proje', 'gider')">💸 Proje Gelir / Gider / Taşeron Gir</div>
                 <div class="win-tab ${tab === 'kartlar' ? 'active' : ''}" onclick="openModule('proje', 'kartlar')">➕ Proje / Şantiye Kartları</div>
             `;
@@ -6508,6 +6519,73 @@ db = {
                             <table class="win-table">
                                 <thead><tr><th>Tarih</th><th>Proje / Şantiye</th><th>Yön</th><th>Kategori</th><th>İlgili Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th><th class="text-center">Yazdır / Sil</th></tr></thead>
                                 <tbody>${rows || '<tr><td colspan="8" class="text-center">Kayıt bulunamadı.</td></tr>'}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            } else if (tab === 'malzeme') {
+                const fPo = window._filters.projeOzet;
+                const shList = db.stokHareketleri.filter(sh => {
+                    if (!sh.projeId) return false;
+                    if (selectedProjeFilterId !== 'ALL' && sh.projeId !== selectedProjeFilterId) return false;
+                    if (selectedProjeCariFilter !== 'ALL' && sh.cariId !== selectedProjeCariFilter) return false;
+                    if (!matchesDateRange(sh.tarih, fPo.start, fPo.end)) return false;
+                    const p = db.projeler.find(x => x.id === sh.projeId);
+                    const c = db.cariler.find(x => x.id === sh.cariId);
+                    const s = db.stoklar.find(x => x.id === sh.stokId);
+                    return matchesKeyword(fPo.q, sh.belgeNo, sh.aciklama, p?.kod, p?.ad, c?.unvan, s?.ad);
+                }).slice().reverse();
+
+                let topGirisTut = 0, topCikisTut = 0;
+                const mRows = shList.map(sh => {
+                    const p = db.projeler.find(x => x.id === sh.projeId);
+                    const c = db.cariler.find(x => x.id === sh.cariId);
+                    const s = db.stoklar.find(x => x.id === sh.stokId);
+                    const tutar = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
+                    if (sh.tip === 'GIRIS') topGirisTut += tutar; else topCikisTut += tutar;
+                    const yonBadge = sh.isIade
+                        ? (sh.tip === 'GIRIS' ? '<span class="badge badge-amber">↩️ Satış İadesi (Giriş)</span>' : '<span class="badge badge-amber">↩️ Alış İadesi (Çıkış)</span>')
+                        : (sh.tip === 'GIRIS' ? '<span class="badge badge-green">🟢 Gelen Malzeme (Giriş)</span>' : '<span class="badge badge-red">🔴 Giden Malzeme (Çıkış)</span>');
+                    return `
+                        <tr class="${sh.tip === 'GIRIS' ? 'row-stok-giris' : 'row-stok-cikis'}">
+                            <td>${escHtml(sh.tarih)}</td>
+                            <td class="font-bold">${escHtml(sh.belgeNo)}</td>
+                            <td class="font-bold">${escHtml(p ? p.kod + ' - ' + p.ad : sh.projeId)}</td>
+                            <td>${yonBadge}</td>
+                            <td class="font-bold">${escHtml(s ? s.ad : sh.stokId)}</td>
+                            <td>${escHtml(c ? c.unvan : '-')}</td>
+                            <td class="text-right font-bold">${sh.miktar} ${escHtml(s ? s.birim : '')}</td>
+                            <td class="text-right">${fmtMoney(sh.birimFiyat)}</td>
+                            <td class="text-right font-bold">${fmtMoney(tutar)}</td>
+                            <td class="text-center" style="white-space:nowrap;">
+                                <button type="button" class="win-btn win-btn-sm" title="Düzenle / Proje Değiştir" onclick="editStokHareketModal('${sh.id}')">✏️</button>
+                                <button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteStokHareket('${sh.id}')">🗑️</button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                body = `
+                    <div class="panel-box">
+                        <div class="panel-title">
+                            <span>📦 PROJE / ŞANTİYE GELEN VE GİDEN MALZEME EKSTRESİ (${shList.length} Hareket)</span>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printProjeMalzemeEkstre()">🖨️ Malzeme Ekstresini Yazdır / PDF</button>
+                            </div>
+                        </div>
+                        <div class="form-grid" style="margin-bottom:8px;">
+                            <div class="form-group"><label>Proje / Şantiye Filtresi</label>${buildSmartCombo('cmbPrjMalFilter', projeComboItems, selectedProjeFilterId, 'Proje adı veya kodu...', "selectedProjeFilterId=value; openModule('proje','malzeme');")}</div>
+                            <div class="form-group"><label>Cari Filtresi</label>${buildSmartCombo('cmbPrjMalCariFilter', cariComboItems, selectedProjeCariFilter, 'Cari adı yazın veya seçin...', "selectedProjeCariFilter=value; openModule('proje','malzeme');")}</div>
+                            <div class="form-group"><label>🔍 Malzeme / İrsaliye / Cari Ara</label><input type="text" class="win-input" value="${escHtml(fPo.q)}" placeholder="Ara..." oninput="window._filters.projeOzet.q=this.value; liveSearchUpdate(()=>openModule('proje','malzeme'))"></div>
+                        </div>
+                        <div class="summary-cards" style="margin-bottom:8px;">
+                            <div class="stat-box green"><div class="stat-label">GELEN MALZEME TOPLAMI (GİRİŞ)</div><div class="stat-val amt-pos">${fmtMoney(topGirisTut)}</div></div>
+                            <div class="stat-box red"><div class="stat-label">GİDEN MALZEME TOPLAMI (ÇIKIŞ)</div><div class="stat-val amt-neg">${fmtMoney(topCikisTut)}</div></div>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="win-table">
+                                <thead><tr><th>Tarih</th><th>Fiş / İrsaliye</th><th>Proje / Şantiye</th><th>Yön</th><th>Malzeme</th><th>İlgili Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Tutar</th><th class="text-center">İşlem</th></tr></thead>
+                                <tbody>${mRows || '<tr><td colspan="10" class="text-center">Bu projeye bağlı stok hareketi bulunamadı.</td></tr>'}</tbody>
                             </table>
                         </div>
                     </div>
@@ -9737,6 +9815,31 @@ function editPersonelModal(prsId) {
                 </div>
             `).join('');
             triggerPrintHtml('TOPLU ÜRÜN BARKOD ETİKET LİSTESİ', `<div class="barcode-grid">${cards}</div>`);
+        }
+
+        function printProjeMalzemeEkstre() {
+            const fPo = window._filters.projeOzet;
+            const shList = db.stokHareketleri.filter(sh => {
+                if (!sh.projeId) return false;
+                if (selectedProjeFilterId !== 'ALL' && sh.projeId !== selectedProjeFilterId) return false;
+                if (selectedProjeCariFilter !== 'ALL' && sh.cariId !== selectedProjeCariFilter) return false;
+                if (!matchesDateRange(sh.tarih, fPo.start, fPo.end)) return false;
+                const p = db.projeler.find(x => x.id === sh.projeId);
+                const c = db.cariler.find(x => x.id === sh.cariId);
+                const s = db.stoklar.find(x => x.id === sh.stokId);
+                return matchesKeyword(fPo.q, sh.belgeNo, sh.aciklama, p?.kod, p?.ad, c?.unvan, s?.ad);
+            });
+            let topGiris = 0, topCikis = 0;
+            const rows = shList.map(sh => {
+                const p = db.projeler.find(x => x.id === sh.projeId);
+                const c = db.cariler.find(x => x.id === sh.cariId);
+                const s = db.stoklar.find(x => x.id === sh.stokId);
+                const tot = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
+                if (sh.tip === 'GIRIS') topGiris += tot; else topCikis += tot;
+                const yonTxt = sh.isIade ? (sh.tip === 'GIRIS' ? 'Satış İadesi (Giriş)' : 'Alış İadesi (Çıkış)') : (sh.tip === 'GIRIS' ? 'Gelen Malzeme (Giriş)' : 'Giden Malzeme (Çıkış)');
+                return `<tr><td>${escHtml(sh.tarih)}</td><td>${escHtml(sh.belgeNo)}</td><td>${escHtml(p ? p.ad : sh.projeId)}</td><td>${yonTxt}</td><td class="font-bold">${escHtml(s ? s.ad : sh.stokId)}</td><td>${escHtml(c ? c.unvan : '-')}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s ? s.birim : '')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
+            }).join('');
+            triggerPrintHtml('PROJE / ŞANTİYE GELEN & GİDEN MALZEME EKSTRESİ', `<table class="print-table"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Proje / Şantiye</th><th>Yön</th><th>Malzeme</th><th>İlgili Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f1f5f9;"><td colspan="7">GELEN: ${fmtMoney(topGiris)} | GİDEN: ${fmtMoney(topCikis)}</td><td colspan="2" class="text-right">${shList.length} Hareket</td></tr></tbody></table>`);
         }
 
         function printProjeEkstre(detailed = false) {
