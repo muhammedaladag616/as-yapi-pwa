@@ -9382,9 +9382,92 @@ function editPersonelModal(prsId) {
                     curP.y += boxH + 8;
                 }
 
+                function drawBarcodeCardOnPdf(cardEl, cardX, cardY, cardW, cardH) {
+                    const ctx = curP.ctx;
+                    ctx.save();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(cardX, cardY, cardW, cardH);
+                    ctx.setLineDash([6, 4]);
+                    ctx.strokeStyle = '#475569';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(cardX, cardY, cardW, cardH);
+                    ctx.setLineDash([]);
+
+                    const divs = Array.from(cardEl.children).filter(ch => ch.tagName !== 'svg' && ch.tagName !== 'SVG');
+                    const compStr = divs[0] ? divs[0].innerText.trim() : '';
+                    const prodStr = divs[1] ? divs[1].innerText.trim() : '';
+                    const priceStr = divs[2] ? divs[2].innerText.trim() : '';
+
+                    const cx = cardX + cardW / 2;
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = 'bold 13px "Segoe UI", Arial, sans-serif';
+                    ctx.fillText(compStr, cx, cardY + 22, cardW - 16);
+
+                    ctx.font = 'bold 14px "Segoe UI", Arial, sans-serif';
+                    const prodLines = wrapText(ctx, prodStr, cardW - 18).slice(0, 2);
+                    prodLines.forEach((ln, li) => {
+                        ctx.fillText(ln, cx, cardY + 42 + li * 17, cardW - 16);
+                    });
+
+                    const svgEl = cardEl.querySelector('svg');
+                    const svgTopY = cardY + (prodLines.length > 1 ? 74 : 62);
+                    if (svgEl) {
+                        const rects = Array.from(svgEl.querySelectorAll('rect'));
+                        const svgText = svgEl.querySelector('text');
+                        const vbW = 160;
+                        const drawSvgW = Math.min(cardW - 36, 230);
+                        const scX = drawSvgW / vbW;
+                        const svgLeftX = cx - drawSvgW / 2;
+                        ctx.fillStyle = '#000000';
+                        rects.forEach(r => {
+                            const rx = Number(r.getAttribute('x')) || 0;
+                            const ry = Number(r.getAttribute('y')) || 0;
+                            const rw = Number(r.getAttribute('width')) || 2;
+                            const rh = Number(r.getAttribute('height')) || 32;
+                            ctx.fillRect(svgLeftX + rx * scX, svgTopY + ry * 1.35, Math.max(1.5, rw * scX), rh * 1.35);
+                        });
+                        if (svgText) {
+                            ctx.font = 'bold 13px Consolas, monospace';
+                            ctx.fillStyle = '#000000';
+                            ctx.fillText(svgText.textContent.trim(), cx, svgTopY + 62, cardW - 16);
+                        }
+                    }
+
+                    if (priceStr) {
+                        ctx.font = 'bold 15px "Segoe UI", Arial, sans-serif';
+                        ctx.fillStyle = '#1e3a8a';
+                        ctx.fillText(priceStr, cx, cardY + cardH - 14, cardW - 16);
+                    }
+                    ctx.restore();
+                }
+
                 function drawDomNodeInOrder(el) {
                     if (!el || el.nodeType !== 1) return;
                     if (el.id === 'iosPdfFallbackBar' || el.classList.contains('print-header')) return;
+                    if (el.classList.contains('barcode-grid')) {
+                        const cards = Array.from(el.querySelectorAll('.barcode-card'));
+                        const cols = 3;
+                        const gap = 14;
+                        const cardW = (CW - gap * (cols - 1)) / cols;
+                        const cardH = 176;
+                        for (let i = 0; i < cards.length; i += cols) {
+                            ensureSpace(cardH + gap);
+                            for (let c = 0; c < cols && (i + c) < cards.length; c++) {
+                                drawBarcodeCardOnPdf(cards[i + c], M + c * (cardW + gap), curP.y, cardW, cardH);
+                            }
+                            curP.y += cardH + gap;
+                        }
+                        return;
+                    }
+                    if (el.querySelector('svg') && !el.querySelector('table')) {
+                        const cardW = Math.min(CW, 380);
+                        const cardH = 190;
+                        ensureSpace(cardH + 16);
+                        drawBarcodeCardOnPdf(el, M + (CW - cardW) / 2, curP.y + 8, cardW, cardH);
+                        curP.y += cardH + 20;
+                        return;
+                    }
                     if (el.classList.contains('print-landscape')) {
                         Array.from(el.children).forEach(drawDomNodeInOrder);
                         return;
