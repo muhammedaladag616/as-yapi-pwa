@@ -9032,12 +9032,12 @@ function editPersonelModal(prsId) {
                 const rendered = renderPdfPagesFromEl(paper);
                 lastRenderedPdfCache = rendered;
                 const pageImgsHtml = rendered.pages.map((c, idx) => {
-                    const dataUrl = c.toDataURL('image/jpeg', 0.92);
+                    const dataUrl = c.toDataURL('image/jpeg', 0.94);
                     return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" style="width:100%; height:auto; display:block; background:#fff;${idx < rendered.pages.length - 1 ? ' margin-bottom:14px; box-shadow:0 2px 8px rgba(15,23,42,0.18);' : ''}" />`;
                 }).join('');
                 if (paper) paper.innerHTML = pageImgsHtml;
                 if (pc) pc.innerHTML = rendered.pages.map((c, idx) => {
-                    const dataUrl = c.toDataURL('image/jpeg', 0.92);
+                    const dataUrl = c.toDataURL('image/jpeg', 0.94);
                     return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" />`;
                 }).join('');
             } catch (e) {
@@ -9106,7 +9106,9 @@ function editPersonelModal(prsId) {
         function renderPdfPagesFromEl(paperEl) {
             const titleText = currentPrintTitle || 'AS_YAPI_BELGE';
             const isLand = Boolean(paperEl && paperEl.querySelector('.print-landscape')) || currentPrintLandscape;
+            const scale = 2;
             const W = isLand ? 1754 : 1240, H = isLand ? 1240 : 1754;
+            const canvasW = W * scale, canvasH = H * scale;
             const pdfW = isLand ? 842 : 595, pdfH = isLand ? 595 : 842;
             const M = 44;
             const CW = W - M * 2;
@@ -9114,9 +9116,12 @@ function editPersonelModal(prsId) {
 
             function newPage() {
                 const c = document.createElement('canvas');
-                c.width = W;
-                c.height = H;
+                c.width = canvasW;
+                c.height = canvasH;
                 const ctx = c.getContext('2d');
+                ctx.scale(scale, scale);
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, W, H);
                 return { c, ctx, y: M };
@@ -9508,7 +9513,7 @@ function editPersonelModal(prsId) {
                 fCtx.restore();
             });
 
-            return { pages, W, H, pdfW, pdfH, isLand };
+            return { pages, W: canvasW, H: canvasH, pdfW, pdfH, isLand };
         }
 
         function generatePdfBlobFromPreview() {
@@ -9542,7 +9547,7 @@ function editPersonelModal(prsId) {
                 const pageId = 3 + i * 3;
                 const imgId = 4 + i * 3;
                 const contId = 5 + i * 3;
-                const dataUrl = canvasEl.toDataURL('image/jpeg', 0.90);
+                const dataUrl = canvasEl.toDataURL('image/jpeg', 0.94);
                 const binStr = atob(dataUrl.split(',')[1]);
                 const imgBytes = new Uint8Array(binStr.length);
                 for (let k = 0; k < binStr.length; k++) imgBytes[k] = binStr.charCodeAt(k);
@@ -9576,7 +9581,7 @@ function editPersonelModal(prsId) {
             if (!pc) return;
             if (lastRenderedPdfCache && lastRenderedPdfCache.pages && lastRenderedPdfCache.pages.length) {
                 pc.innerHTML = lastRenderedPdfCache.pages.map((c, idx) => {
-                    const dataUrl = c.toDataURL('image/jpeg', 0.92);
+                    const dataUrl = c.toDataURL('image/jpeg', 0.94);
                     return `<img src="${dataUrl}" class="print-page-img" alt="Sayfa ${idx + 1}" />`;
                 }).join('');
             } else {
@@ -10067,12 +10072,12 @@ function editPersonelModal(prsId) {
                 }
             });
 
-            const totalColSpan = (includeCariCol ? 1 : 0) + (detailed ? 3 : 0) + 6;
+            const totalColSpan = (includeCariCol ? 1 : 0) + (detailed ? 2 : 0) + 6;
             return grouped.map(g => {
                 const kName = g.kasaId ? (db.kasalar.find(k => k.id === g.kasaId)?.ad || g.kasaId) : '-';
                 const pName = g.projeId ? (db.projeler.find(p => p.id === g.projeId)?.ad || g.projeId) : '-';
                 const cariTd = includeCariCol ? `<td class="font-bold">${escHtml(g.cariUnvan || '')}</td>` : '';
-                const detTds = detailed ? `<td>${escHtml(kName)}</td><td>${pName !== '-' ? `<span class="badge-prj">${escHtml(pName)}</span>` : '-'}</td><td>${escHtml(g.kullanici || '-')}</td>` : '';
+                const detTds = detailed ? `<td>${escHtml(kName)}</td><td>${pName !== '-' ? `<span class="badge-prj">${escHtml(pName)}</span>` : '-'}</td>` : '';
                 const bakiyeTd = !includeCariCol ? `<td class="text-right font-bold">${fmtMoney(Math.abs(g.yuruyen))} ${g.yuruyen>0?'(B)':g.yuruyen<0?'(A)':''}</td>` : '';
                 let html = `<tr class="parent-row"><td>${escHtml(g.tur)}</td><td style="white-space:nowrap;">${escHtml(fmtDateTR(g.tarih))}</td><td>${escHtml(g.belgeNo)}</td>${cariTd}${detTds}<td>${escHtml(g.aciklama)}</td><td class="text-right amt-neg">${g.borc>0?fmtMoney(g.borc):'-'}</td><td class="text-right amt-pos">${g.alacak>0?fmtMoney(g.alacak):'-'}</td>${bakiyeTd}</tr>`;
                 if (g.items && g.items.length) {
@@ -10108,7 +10113,7 @@ function editPersonelModal(prsId) {
                     allMatchingMovs.forEach(m => { topB += m.borc; topA += m.alacak; });
                     const rowsHtml = buildErpCariRowsHtml(allMatchingMovs, detailed, true);
                     const filterInfo = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama / Tarih Filtresi:</strong> ${escHtml(fCe.q || 'Tüm Açıklamalar')} | Tarih: ${fmtDateTR(fCe.start) || 'Başlangıç'} - ${fmtDateTR(fCe.end) || 'Bugün'}</div>`;
-                    const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
+                    const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th>' : '';
                     const footer = `<div class="tot-footer"><span>FİLTRE GENEL TOPLAMI (${allMatchingMovs.length} İşlem)</span><span>Borç: ${fmtMoney(topB)} &nbsp;|&nbsp; Alacak: ${fmtMoney(topA)}</span></div>`;
                     triggerPrintHtml(detailed ? 'DETAYLI CARİ HAREKET EKSTRESİ' : 'CARİ HAREKET & ÖDEME ARAMA RAPORU', `${filterInfo}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th><th>Cari Unvanı</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç / Ödeme</th><th class="text-right">Alacak / Tahsilat</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, false);
                 } else {
@@ -10134,7 +10139,7 @@ function editPersonelModal(prsId) {
                 movs.forEach(m => { filtB += m.borc; filtA += m.alacak; });
                 const rowsHtml = buildErpCariRowsHtml(movs, detailed, false);
                 const info = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Cari Hesap:</strong> ${escHtml(c.unvan)} (${escHtml(c.id)}) | Tel: ${escHtml(c.telefon)} | <strong>Güncel Net Bakiye:</strong> ${fmtMoney(Math.abs(sum.bakiye))} ${sum.bakiye>0?'(BORÇLU)':sum.bakiye<0?'(ALACAKLI)':''}${hasDetailFilter ? `<br><strong>Filtre Toplamı:</strong> Borç: ${fmtMoney(filtB)} | Alacak: ${fmtMoney(filtA)}` : ''}</div>`;
-                const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
+                const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th>' : '';
                 const footer = `<div class="tot-footer"><span>LİSTELENEN HAREKET TOPLAMI</span><span>Borç: ${fmtMoney(filtB)} &nbsp;|&nbsp; Alacak: ${fmtMoney(filtA)} &nbsp;|&nbsp; Net Bakiye: ${fmtMoney(Math.abs(filtB-filtA))}</span></div>`;
                 triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}CARİ HESAP EKSTRESİ - ${c.unvan}`, `${info}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, false);
             }
@@ -10169,12 +10174,12 @@ function editPersonelModal(prsId) {
                 const pObj = db.projeler.find(p => p.id === kh.projeId);
                 const amt = Number(kh.tutar) || 0;
                 if (kh.tip === 'GIRIS') { run += amt; gTop += amt; } else { run -= amt; cTop += amt; }
-                const extraCols = detailed ? `<td>${pObj ? `<span class="badge-prj">${escHtml(pObj.ad)}</span>` : '-'}</td><td>${escHtml(kh.kullanici||'-')}</td>` : '';
+                const extraCols = detailed ? `<td>${pObj ? `<span class="badge-prj">${escHtml(pObj.ad)}</span>` : '-'}</td>` : '';
                 return `<tr class="parent-row"><td style="white-space:nowrap;">${escHtml(fmtDateTR(kh.tarih))}</td><td>${escHtml(kh.belgeNo)}</td><td>${escHtml(kObj?kObj.ad:kh.kasaId)}</td><td>${escHtml(kh.odemeTuru)}</td><td>${escHtml(cObj?cObj.unvan:'-')}</td>${extraCols}<td>${escHtml(kh.aciklama)}</td><td class="text-right amt-pos">${kh.tip==='GIRIS'?'+'+fmtMoney(amt):'-'}</td><td class="text-right amt-neg">${kh.tip==='CIKIS'?'-'+fmtMoney(amt):'-'}</td><td class="text-right font-bold">${fmtMoney(run)}</td></tr>`;
             }).join('');
             const filterNote = fKr.q ? `<div style="margin-bottom:6px; padding:5px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Arama Filtresi:</strong> "${escHtml(fKr.q)}" (${list.length} İşlem)</div>` : '';
-            const extraTh = detailed ? '<th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
-            const openSpan = detailed ? 10 : 8;
+            const extraTh = detailed ? '<th>Proje / Şantiye</th>' : '';
+            const openSpan = detailed ? 9 : 8;
             const footer = `<div class="tot-footer"><span>FİLTRE / DÖNEM GENEL TOPLAMI (${list.length} İşlem)</span><span>Giren: +${fmtMoney(gTop)} &nbsp;|&nbsp; Çıkan: -${fmtMoney(cTop)} &nbsp;|&nbsp; Bakiye: ${fmtMoney(run)}</span></div>`;
             triggerPrintHtml(detailed ? 'DETAYLI KASA HAREKETLERİ & BAKİYE EKSTRESİ' : 'KASA HAREKETLERİ & BAKİYE EKSTRESİ', `${filterNote}<table class="erp-main"><thead><tr><th>Tarih</th><th>Belge</th><th>Kasa</th><th>Tür</th><th>Cari</th>${extraTh}<th>Açıklama</th><th class="text-right">Giren (+)</th><th class="text-right">Çıkan (-)</th><th class="text-right">Bakiye</th></tr></thead><tbody><tr class="parent-row"><td colspan="${openSpan}" class="font-bold">Dönem Başı Açılış Bakiyesi</td><td class="text-right font-bold">${fmtMoney(acilis)}</td></tr>${rows}</tbody></table>${footer}`, false);
         }
@@ -10215,11 +10220,11 @@ function editPersonelModal(prsId) {
                 const tot = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
                 topTutar += tot; topMiktar += Number(sh.miktar) || 0;
                 const turTxt = sh.tip === 'GIRIS' ? 'Satış İadesi (Giriş)' : 'Alış İadesi (Çıkış)';
-                const extraCols = detailed ? `<td>${escHtml(s?.barkod || '-')}</td><td>${p ? `<span class="badge-prj">${escHtml(p.ad)}</span>` : '-'}</td><td>${escHtml(sh.kullanici || '-')}</td>` : '';
+                const extraCols = detailed ? `<td>${escHtml(s?.barkod || '-')}</td><td>${p ? `<span class="badge-prj">${escHtml(p.ad)}</span>` : '-'}</td>` : '';
                 return `<tr class="parent-row"><td style="white-space:nowrap;">${escHtml(fmtDateTR(sh.tarih))}</td><td>${escHtml(sh.belgeNo)}</td><td>${turTxt}</td><td class="font-bold">${escHtml(s?s.ad:sh.stokId)}</td>${extraCols}<td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(sh.aciklama)}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s?s.birim:'')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
             }).join('');
             const cariBaslik = fSh.cariId !== 'ALL' ? (db.cariler.find(c => c.id === fSh.cariId)?.unvan || '') : 'TÜM CARİLER';
-            const extraTh = detailed ? '<th>Barkod</th><th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
+            const extraTh = detailed ? '<th>Barkod</th><th>Proje / Şantiye</th>' : '';
             const footer = `<div class="tot-footer"><span>GENEL TOPLAM (${list.length} İade Hareketi)</span><span>Miktar: ${topMiktar} Birim &nbsp;|&nbsp; Toplam: ${fmtMoney(topTutar)}</span></div>`;
             triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}STOK İADE EKSTRESİ (${cariBaslik})`, `<table class="erp-main"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Tür</th><th>Malzeme Adı</th>${extraTh}<th>Cari</th><th>Açıklama</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Toplam</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
         }
@@ -10267,16 +10272,16 @@ function editPersonelModal(prsId) {
                 }
             });
 
-            const colSpan = detailed ? 7 : 5;
+            const colSpan = detailed ? 6 : 5;
             const rowsHtml = grouped.map(g => {
-                const extraCols = detailed ? `<td>${g.proje !== '-' ? `<span class="badge-prj">${escHtml(g.proje)}</span>` : '-'}</td><td>${escHtml(g.kullanici)}</td>` : '';
+                const extraCols = detailed ? `<td>${g.proje !== '-' ? `<span class="badge-prj">${escHtml(g.proje)}</span>` : '-'}</td>` : '';
                 let h = `<tr class="parent-row ${rowCls}"><td style="white-space:nowrap;">${escHtml(fmtDateTR(g.tarih))}</td><td>${escHtml(g.belgeNo)}</td><td>${escHtml(g.cari)}</td>${extraCols}<td>${escHtml(g.aciklama)}</td><td class="text-right font-bold">${fmtMoney(g.toplam)}</td></tr>`;
                 const subRows = g.items.map(it => `<tr>${detailed ? `<td>${escHtml(it.barkod)}</td>` : ''}<td class="font-bold">${escHtml(it.ad)}</td><td class="text-right">${it.miktar}</td><td>${escHtml(it.birim)}</td><td class="text-right">${fmtMoney(it.fiyat)}</td><td class="text-right font-bold">${fmtMoney(it.tot)}</td></tr>`).join('');
                 h += `<tr class="sub-wrap-row"><td colspan="${colSpan}"><table class="erp-sub"><thead><tr>${detailed ? '<th>Barkod</th>' : ''}<th>Malzeme Adı</th><th class="text-right">Miktar</th><th>Birim</th><th class="text-right">Birim Fiyat</th><th class="text-right">Satır Toplamı</th></tr></thead><tbody>${subRows}</tbody></table></td></tr>`;
                 return h;
             }).join('');
 
-            const extraTh = detailed ? '<th>Proje / Şantiye</th><th>Kullanıcı</th>' : '';
+            const extraTh = detailed ? '<th>Proje / Şantiye</th>' : '';
             const title = detailed
                 ? (isGiris ? 'DETAYLI STOK GİRİŞ EKSTRESİ' : 'DETAYLI STOK ÇIKIŞ EKSTRESİ')
                 : (isGiris ? 'STOK GİRİŞ EKSTRESİ' : 'STOK ÇIKIŞ EKSTRESİ');
@@ -10356,10 +10361,10 @@ function editPersonelModal(prsId) {
                 if (yon === 'GELIR') topGelir += amt; else topGider += amt;
                 const kasaObj = pg.kasaRefId ? db.kasaHareketleri.find(kh => kh.id === pg.kasaRefId) : null;
                 const kasaAd = kasaObj ? (db.kasalar.find(k => k.id === kasaObj.kasaId)?.ad || kasaObj.kasaId) : (pg.stokRefId ? 'Stok Hareketi' : '-');
-                const extraCols = detailed ? `<td>${escHtml(p?.kod || '-')}</td><td>${escHtml(kasaAd)}</td><td>${escHtml(pg.kullanici || '-')}</td>` : '';
+                const extraCols = detailed ? `<td>${escHtml(p?.kod || '-')}</td><td>${escHtml(kasaAd)}</td>` : '';
                 return `<tr class="parent-row"><td style="white-space:nowrap;">${escHtml(fmtDateTR(pg.tarih))}</td>${extraCols}<td><span class="badge-prj">${escHtml(p?p.ad:pg.projeId)}</span></td><td>${yon==='GELIR'?'GELİR (+)':'GİDER (-)'}</td><td>${escHtml(pg.kategori)}</td><td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(pg.aciklama)}</td><td class="text-right font-bold ${yon==='GELIR'?'amt-pos':'amt-neg'}">${yon==='GELIR'?'+':'-'}${fmtMoney(amt)}</td></tr>`;
             }).join('');
-            const extraTh = detailed ? '<th>Proje Kodu</th><th>Kaynak (Kasa / Stok)</th><th>Kullanıcı</th>' : '';
+            const extraTh = detailed ? '<th>Proje Kodu</th><th>Kaynak (Kasa / Stok)</th>' : '';
             const footer = `<div class="tot-footer"><span>PROJE GENEL ÖZETİ (${filtered.length} Kayıt)</span><span>Gelir: +${fmtMoney(topGelir)} &nbsp;|&nbsp; Gider: -${fmtMoney(topGider)} &nbsp;|&nbsp; Net: ${fmtMoney(topGelir - topGider)}</span></div>`;
             triggerPrintHtml(detailed ? 'DETAYLI PROJE & TAŞERON GELİR-GİDER EKSTRESİ' : 'PROJE & TAŞERON GELİR-GİDER EKSTRESİ', `<table class="erp-main"><thead><tr><th>Tarih</th>${extraTh}<th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
         }
