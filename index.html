@@ -1391,6 +1391,17 @@
     .brand-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .user-pill { max-width: 30vw !important; }
 }
+
+/* v6 — Telefon: içerik alttaki menü çubuğunun altında kalmaz; sayfa tek parça kayar */
+@media (max-width: 768px) {
+    #workspace { display: block !important; padding-bottom: 8px !important; }
+    #workspace::after { content: ''; display: block; height: calc(86px + env(safe-area-inset-bottom)); }
+    #workspace .win-window { flex: none !important; min-height: 0; }
+    #workspace .win-body { flex: none !important; overflow-y: visible !important; max-height: none !important; }
+}
+@media (max-width: 950px) and (max-height: 520px) {
+    #workspace::after { content: ''; display: block; height: calc(64px + env(safe-area-inset-bottom)); }
+}
     </style>
     <script>
         try { if (window.name && window.name.startsWith('ASYAPI:')) window.name = ''; } catch (e) {}
@@ -3176,6 +3187,10 @@
 
 
         // ---------- Bu cihazdaki uygulama verisini sıfırla (yalnızca AS YAPI anahtarları; bulut ve diğer uygulamalar etkilenmez) ----------
+
+
+        // ---------- Canlı eşitleme: program açıkken diğer cihazın kayıtları ~10 sn içinde gelir ----------
+        let _liveSyncStarted = false, _liveSyncTick = 0;
 
         const BIRIM_LIST = ['Adet', 'Torba', 'Ton', 'Kova', 'Paket', 'Kg', 'Litre', 'm²', 'm³', 'Metre', 'Mtül'];
 
@@ -6622,6 +6637,30 @@
                     } catch (e) {}
                     setTimeout(() => location.reload(), 200);
                 });
+        }
+
+        function liveSyncPull(withMeta) {
+            try {
+                const c = getCloudConfig();
+                if (!c.enabled || !c.dbUrl) return;
+                if (isCloudPushing || isCloudPulling) return;
+                if (withMeta && !hasPendingCloudPush) pullGlobalMetaFromCloud().catch(() => {});
+                pullFromCloud(true, false);
+            } catch (e) {}
+        }
+
+        function startLiveCloudSync() {
+            if (_liveSyncStarted) return;
+            _liveSyncStarted = true;
+            setInterval(() => {
+                if (document.hidden) return;
+                _liveSyncTick++;
+                liveSyncPull(_liveSyncTick % 6 === 0);
+            }, 10000);
+            // Uygulamaya geri dönülünce (telefonda öne gelince) hemen kontrol et
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => liveSyncPull(true), 300); });
+            window.addEventListener('focus', () => setTimeout(() => liveSyncPull(false), 300));
+            window.addEventListener('online', () => setTimeout(() => { liveSyncPull(true); if (hasPendingCloudPush || hasPendingPushFlag()) pushToCloud(true); }, 500));
         }
 
         // ============================================================
@@ -14166,15 +14205,8 @@ function editPersonelModal(prsId) {
             updateLiveClock();
             setInterval(updateLiveClock, 1000);
             initLoginModal();
-            if (getGlobalCloudEndpoint() || (getCloudConfig().enabled && getCloudConfig().dbUrl)) {
-                pullFromCloud(true, false);
-                setInterval(() => {
-                    if (!isCloudPushing && !hasPendingCloudPush) {
-                        pullGlobalMetaFromCloud();
-                    }
-                    if (getCloudConfig().enabled && getCloudConfig().dbUrl) pullFromCloud(true, false);
-                }, 15000);
-            }
+            if (getCloudConfig().enabled && getCloudConfig().dbUrl) pullFromCloud(true, false);
+            startLiveCloudSync();
         });
     </script>
 </body>
