@@ -1803,6 +1803,10 @@
                         <button type="button" class="win-btn win-btn-primary" style="flex:1; justify-content:center;" onclick="connectCompanyFromCloud()">⬇️ Şirketi Buluttan Getir</button>
                         <button type="button" class="win-btn" onclick="toggleLoginMode('main')">Geri</button>
                     </div>
+                    <div style="margin-top:12px; padding-top:10px; border-top:1px dashed #e2e8f0; text-align:center;">
+                        <a href="javascript:void(0)" onclick="resetThisDeviceData()" style="font-size:11px; color:#b91c1c; font-weight:700;">🧹 Bu cihazdaki AS YAPI kayıtlarını sıfırla</a>
+                        <div style="font-size:10.5px; color:#64748b; margin-top:3px;">Yalnızca bu cihazdaki bu uygulamayı temizler. Buluttaki veriler ve diğer uygulamalarınız etkilenmez.</div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -3169,6 +3173,9 @@
 
 
         // ---------- Yedekten geri yükleme: bulutla otomatik birleştirme YAPILMAZ ----------
+
+
+        // ---------- Bu cihazdaki uygulama verisini sıfırla (yalnızca AS YAPI anahtarları; bulut ve diğer uygulamalar etkilenmez) ----------
 
         const BIRIM_LIST = ['Adet', 'Torba', 'Ton', 'Kova', 'Paket', 'Kg', 'Litre', 'm²', 'm³', 'Metre', 'Mtül'];
 
@@ -6595,6 +6602,25 @@
                     applyFreshDbToUi(false);
                     updateCloudBadge();
                     showToast('✅ Yedek geri yüklendi.' + (paused ? ' Bulut eşitlemesi duraklatıldı.' : ''));
+                });
+        }
+
+        async function resetThisDeviceData() {
+            const errEl = document.getElementById('loginCloudErr');
+            const showErr = (t) => { if (errEl) { errEl.textContent = t; errEl.style.display = 'block'; } };
+            const pass = document.getElementById('loginCloudMasterPass')?.value || '';
+            if (!pass) return showErr('Sıfırlamak için önce "Şirket Ekleme Yetki Şifresi" kutusuna yetki şifresini yazın.');
+            if (!(await verifyMasterPass(pass))) return showErr('⛔ Yetki şifresi hatalı!');
+            showConfirmModal('Bu Cihazı Sıfırla',
+                'Bu cihazdaki <strong>tüm AS YAPI şirket kopyaları ve ayarları silinecek</strong>. Buluttaki verilere ve diğer cihazlara dokunulmaz. Sonra eşleme koduyla şirketlerinizi buluttan yeniden alabilirsiniz.<br><br>Bu cihazda buluta gönderilmemiş kayıt yoksa onaylayın.',
+                function() {
+                    try {
+                        const keys = [];
+                        for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('AS_YAPI')) keys.push(k); }
+                        keys.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+                        try { for (const k in memoryFallback) delete memoryFallback[k]; } catch (e) {}
+                    } catch (e) {}
+                    setTimeout(() => location.reload(), 200);
                 });
         }
 
