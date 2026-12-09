@@ -1923,31 +1923,38 @@
 
         function deduplicateCompanyRegistry(reg) {
             if (!reg || !Array.isArray(reg.list) || reg.list.length <= 1) return false;
-            const seenStorage = new Set(), seenSync = new Set();
-            const keep = [];
-            let removed = false;
-            const scored = reg.list.map(c => {
-                let syncKey = '';
-                try {
-                    const cKey = (c.storageKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + c.storageKey);
-                    const p = JSON.parse(localStorage.getItem(cKey) || 'null');
-                    if (p && p.syncKey && p.enabled && p.dbUrl) syncKey = String(p.syncKey).trim().toUpperCase();
-                } catch (e) {}
-                return { c, syncKey, score: getCompanyScoreForDedup(c) };
-            }).sort((a, b) => b.score - a.score);
-            for (const { c, syncKey } of scored) {
-                if (seenStorage.has(c.storageKey)) { removed = true; continue; }
-                if (syncKey && seenSync.has(syncKey)) { removed = true; continue; }
-                seenStorage.add(c.storageKey);
-                if (syncKey) seenSync.add(syncKey);
-                keep.push(c);
+            const info = reg.list.map((c, i) => {
+                const p = _rawCloudCfg(c.storageKey);
+                const syncKey = (p && p.syncKey && p.enabled && p.dbUrl) ? String(p.syncKey).trim().toUpperCase() : '';
+                let d = null; try { d = JSON.parse(storageGet(c.storageKey) || 'null'); } catch (e) {}
+                const uid = (d && d._cmpUid) || c.cmpUid || '';
+                let score = getCompanyScoreForDedup(c);
+                if (syncKey) score += 100000;
+                if (syncKey && isStrongSyncKey(syncKey)) score += 100000;
+                if (d && d._awaitingCloud) score -= 50000;
+                if (typeof isLoadedActive === 'function' && isLoadedActive(c.storageKey)) score += 10000000;
+                return { c, i, syncKey, uid, score };
+            });
+            const order = info.slice().sort((a, b) => (b.score - a.score) || (a.i - b.i));
+            const seenS = new Set(), seenK = new Set(), seenU = new Set();
+            const keep = new Set(), drop = [];
+            for (const x of order) {
+                if (seenS.has(x.c.storageKey) || (x.syncKey && seenK.has(x.syncKey)) || (x.uid && seenU.has(x.uid))) { drop.push(x); continue; }
+                seenS.add(x.c.storageKey); if (x.syncKey) seenK.add(x.syncKey); if (x.uid) seenU.add(x.uid);
+                keep.add(x.c);
             }
-            if (removed && keep.length) {
-                const order = reg.list.filter(c => keep.includes(c));
-                reg.list = order;
-                if (!reg.list.some(x => x.id === reg.activeId)) reg.activeId = reg.list[0].id;
-            }
-            return removed;
+            if (!drop.length) return false;
+            drop.forEach(x => {
+                if (keep.has(x.c)) return;
+                const sameStorage = [...keep].some(k => k.storageKey === x.c.storageKey);
+                if (!sameStorage) {
+                    const p = _rawCloudCfg(x.c.storageKey);
+                    if (p && p.enabled) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(x.c.storageKey), JSON.stringify(p)); } catch (e) {} }
+                }
+            });
+            reg.list = reg.list.filter(c => keep.has(c));
+            if (!reg.list.some(x => x.id === reg.activeId)) reg.activeId = reg.list[0].id;
+            return true;
         }
 
         function getCompanyRegistry() {
@@ -1956,9 +1963,10 @@
                 try {
                     const parsed = JSON.parse(raw);
                     if (parsed && Array.isArray(parsed.list) && parsed.list.length) {
-                        if (deduplicateCompanyRegistry(parsed)) {
-                            storageSet(COMPANIES_KEY, JSON.stringify(parsed));
-                        }
+                        if (!window._demoPauseChecked) { try { if (typeof SYNC_COLLS !== 'undefined') { pauseContaminatedCompanies(parsed); window._demoPauseChecked = true; } } catch (e) {} }
+                        const a = deduplicateCompanyRegistry(parsed);
+                        const b = hidePureDemoCompanies(parsed);
+                        if (a || b) storageSet(COMPANIES_KEY, JSON.stringify(parsed));
                         const active = parsed.list.find(c => c.id === parsed.activeId) || parsed.list[0];
                         STORAGE_KEY = active.storageKey;
                         return parsed;
@@ -2298,6 +2306,14 @@
         function loadDB() {
             const raw = storageGet(STORAGE_KEY);
             if (!raw) {
+                // Örnek (demo) veri YALNIZCA programın ilk açılışındaki varsayılan şirkette kullanılır.
+                // Buluttan eklenen / verisi henüz gelmemiş şirketler boş ve "buluttan bekleniyor" olarak açılır:
+                // böylece örnek kayıtlar gerçek şirket verisine asla karışmaz.
+                if (STORAGE_KEY !== DEFAULT_STORAGE_KEY) {
+                    const ph = makeAwaitingPlaceholder(STORAGE_KEY);
+                    storageSet(STORAGE_KEY, JSON.stringify(ph));
+                    return ph;
+                }
                 const def = normalizeDb(getDefaultDB());
                 storageSet(STORAGE_KEY, JSON.stringify(def));
                 return def;
@@ -2754,21 +2770,23 @@
                     const gRes = await fetch(url, { method: 'GET', cache: 'no-store' });
                     if (gRes.ok) existing = await gRes.json();
                 } catch (e) {}
-
+                const byUid = new Map();
+                // Diğer cihazların şirketleri korunur (yalnızca kimliği ve güçlü anahtarı olanlar)
+                ((existing && Array.isArray(existing.companies)) ? existing.companies : []).forEach(mc => { if (_metaEntryOk(mc)) byUid.set(mc.cmpUid, { ad: mc.ad, cmpUid: mc.cmpUid, syncKey: mc.syncKey, prevSyncKeys: Array.isArray(mc.prevSyncKeys) ? mc.prevSyncKeys.slice(-5) : [] }); });
                 const reg = getCompanyRegistry();
-                const deletedIds = Array.isArray(existing?.deletedIds) ? [...existing.deletedIds] : [];
-                if (deletedId && !deletedIds.includes(deletedId)) deletedIds.push(deletedId);
-
-                const companiesMeta = reg.list.map(c => {
-                    const cfg = getCloudConfig(c.storageKey);
-                    const old = (existing && Array.isArray(existing.companies)) ? existing.companies.find(x => x && x.id === c.id) : null;
-                    const prev = new Set((old && Array.isArray(old.prevSyncKeys)) ? old.prevSyncKeys : []);
+                reg.list.forEach(c => {
+                    const cfg = _rawCloudCfg(c.storageKey);
+                    const u = companyUidOf(c.storageKey);
+                    if (!cfg || !cfg.enabled || !cfg.dbUrl || !u || !isStrongSyncKey(cfg.syncKey)) return;
+                    let d = null; try { d = JSON.parse(storageGet(c.storageKey) || 'null'); } catch (e) {}
+                    if (!d || d._awaitingCloud || isPureDemoDb(d)) return;
+                    const old = byUid.get(u);
+                    const prev = new Set(old ? old.prevSyncKeys : []);
                     if (old && old.syncKey && old.syncKey !== cfg.syncKey) prev.add(old.syncKey);
                     if (window._prevSyncKeyFor && window._prevSyncKeyFor[c.storageKey]) prev.add(window._prevSyncKeyFor[c.storageKey]);
-                    prev.delete(cfg.syncKey || '');
-                    return { id: c.id, ad: c.ad, storageKey: c.storageKey, syncKey: cfg.syncKey || '', cmpUid: companyUidOf(c.storageKey), prevSyncKeys: [...prev].slice(-5) };
+                    prev.delete(cfg.syncKey);
+                    byUid.set(u, { ad: c.ad, cmpUid: u, syncKey: cfg.syncKey, prevSyncKeys: [...prev].slice(-5) });
                 });
-
                 let rec = getMasterRecord();
                 if (!forceMasterPass && !rec && existing && existing.masterPass && existing.masterPass !== '1234') {
                     rec = String(existing.masterPass);
@@ -2778,9 +2796,9 @@
                     rec = await makePasswordRecord(rec);
                     setMasterRecord(rec);
                 }
-
                 const ts = Date.now();
-                const payload = { companies: companiesMeta, deletedIds, _updatedAt: ts };
+                // deletedIds artık kullanılmıyor (eski sürümlerin yanlış şirketi silmesini önlemek için boşaltılır)
+                const payload = { companies: [...byUid.values()], deletedIds: [], _v: 2, _updatedAt: ts };
                 if (rec) payload.masterPass = rec;
                 const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 if (res.ok) storageSet(GLOBAL_META_TS_KEY, String(ts));
@@ -2798,106 +2816,60 @@
                 if (!res.ok) return { ok: false, reason: 'HTTP ' + res.status };
                 const meta = await res.json();
                 if (!meta || typeof meta !== 'object') return { ok: false, reason: 'empty' };
-
                 let changed = false;
                 if (meta.masterPass && meta.masterPass !== '1234' && meta.masterPass !== getMasterRecord()) {
                     const remoteRec = String(meta.masterPass);
-                    if (remoteRec.startsWith('pbkdf2$')) {
-                        setMasterRecord(remoteRec);
-                        changed = true;
-                    } else {
+                    if (remoteRec.startsWith('pbkdf2$')) { setMasterRecord(remoteRec); changed = true; }
+                    else {
                         const local = getMasterRecord();
                         const same = local ? await checkPasswordRecord(local, remoteRec) : false;
                         if (!same) { setMasterRecord(await makePasswordRecord(remoteRec)); changed = true; }
                     }
                 }
+                let globalCfg = null;
+                try { const gRaw = storageGet(GLOBAL_CLOUD_CFG_KEY); if (gRaw) globalCfg = JSON.parse(gRaw); } catch (e) {}
+                if (!globalCfg || !globalCfg.dbUrl) { const cur = getCloudConfig(); if (cur && cur.dbUrl) globalCfg = cur; }
 
                 const reg = getCompanyRegistry();
-                const deletedIds = Array.isArray(meta.deletedIds) ? meta.deletedIds : [];
-                const beforeLen = reg.list.length;
-
-                if (deletedIds.length) {
-                    const filtered = reg.list.filter(c => !deletedIds.includes(c.id));
-                    if (filtered.length > 0 && filtered.length < reg.list.length) {
-                        reg.list.forEach(c => {
-                            if (deletedIds.includes(c.id)) {
-                                try { localStorage.removeItem(c.storageKey); } catch (e) {}
-                                try { localStorage.removeItem(CLOUD_CFG_KEY + '_' + c.storageKey); } catch (e) {}
-                                try { localStorage.removeItem(THEME_STORAGE_KEY + '_' + c.storageKey); } catch (e) {}
-                            }
-                        });
-                        reg.list = filtered;
-                        if (!reg.list.some(c => c.id === reg.activeId)) {
-                            reg.activeId = reg.list[0].id;
-                            STORAGE_KEY = reg.list[0].storageKey;
-                        }
+                const ignored = getIgnoredUids();
+                (Array.isArray(meta.companies) ? meta.companies : []).forEach(mc => {
+                    if (!_metaEntryOk(mc) || ignored.includes(mc.cmpUid)) return;
+                    // Aynı şirketin, kimliği olmayan eski kopyası (eski anahtarla çalışan) listeden çıkarılır, eşitlemesi kapanır
+                    const prevKeys = (Array.isArray(mc.prevSyncKeys) ? mc.prevSyncKeys : []).map(k => String(k).toUpperCase());
+                    const stale = reg.list.filter(c => { if (isLoadedActive(c.storageKey) || companyUidOf(c.storageKey)) return false; const cc = _rawCloudCfg(c.storageKey); return cc && cc.syncKey && prevKeys.includes(String(cc.syncKey).toUpperCase()); });
+                    if (stale.length && reg.list.length > stale.length) {
+                        stale.forEach(c => { const cc = _rawCloudCfg(c.storageKey); cc.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(cc)); } catch (e) {} });
+                        reg.list = reg.list.filter(c => !stale.includes(c));
+                        if (!reg.list.some(x => x.id === reg.activeId)) { reg.activeId = reg.list[0].id; STORAGE_KEY = reg.list[0].storageKey; }
                         changed = true;
                     }
-                }
-
-                let globalCfg = null;
-                try {
-                    const gRaw = storageGet(GLOBAL_CLOUD_CFG_KEY);
-                    if (gRaw) globalCfg = JSON.parse(gRaw);
-                } catch (e) {}
-                if (!globalCfg || !globalCfg.dbUrl) {
-                    const cur = getCloudConfig();
-                    if (cur && cur.dbUrl) globalCfg = cur;
-                }
-
-                if (Array.isArray(meta.companies)) {
-                    meta.companies.forEach(mc => {
-                        if (!mc || !mc.id || deletedIds.includes(mc.id)) return;
-                        const mcSync = String(mc.syncKey || '').trim().toUpperCase();
-                        const mcName = String(mc.ad || '').trim().toUpperCase();
-                        const exists = reg.list.find(c => {
-                            if (c.id === mc.id || c.storageKey === mc.storageKey) return true;
-                            const cSync = String(getCloudConfig(c.storageKey).syncKey || '').trim().toUpperCase();
-                            if (mcSync && cSync && mcSync === cSync) return true;
-                            return false;
-                        });
-                        if (!exists) {
-                            reg.list.push({ id: mc.id, ad: mc.ad, storageKey: mc.storageKey });
-                            if (globalCfg && globalCfg.dbUrl && mc.syncKey) {
-                                const cKey = (mc.storageKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + mc.storageKey);
-                                try {
-                                    if (!localStorage.getItem(cKey)) {
-                                        localStorage.setItem(cKey, JSON.stringify({
-                                            enabled: true,
-                                            dbUrl: globalCfg.dbUrl,
-                                            syncKey: mc.syncKey,
-                                            secret: globalCfg.secret || '',
-                                            encPass: globalCfg.encPass || '',
-                                            lastSync: ''
-                                        }));
-                                    }
-                                } catch (e) {}
-                            }
+                    const local = reg.list.find(c => companyUidOf(c.storageKey) === mc.cmpUid);
+                    if (local) {
+                        if (mc.ad && local.ad !== mc.ad) { local.ad = mc.ad; changed = true; }
+                        // Aynı şirket (aynı kimlik) yeni güçlü anahtara taşındıysa bu cihaz da onu izler
+                        const cc = _rawCloudCfg(local.storageKey);
+                        if (cc && cc.enabled && cc.dbUrl && cc.syncKey !== mc.syncKey && (!isStrongSyncKey(cc.syncKey) || (Array.isArray(mc.prevSyncKeys) && mc.prevSyncKeys.includes(cc.syncKey)))) {
+                            cc.syncKey = mc.syncKey;
+                            saveCloudConfig(cc, local.storageKey);
+                            delete _lastRemoteTs[local.storageKey];
                             changed = true;
-                        } else {
-                            if (mc.ad && exists.ad !== mc.ad) { exists.ad = mc.ad; changed = true; }
-                            // Şirket güçlü anahtara taşındıysa bu cihaz da otomatik olarak yeni anahtarı izler
                         }
-                        if (mc.syncKey && isStrongSyncKey(mc.syncKey)) {
-                            reg.list.forEach(lc => {
-                                const cc = getCloudConfig(lc.storageKey);
-                                if (!cc.enabled || !cc.dbUrl || cc.syncKey === mc.syncKey) return;
-                                const uidEsit = mc.cmpUid && companyUidOf(lc.storageKey) === mc.cmpUid;
-                                const eskiAnahtar = Array.isArray(mc.prevSyncKeys) && mc.prevSyncKeys.includes(cc.syncKey);
-                                if (uidEsit || eskiAnahtar) {
-                                    cc.syncKey = mc.syncKey;
-                                    saveCloudConfig(cc, lc.storageKey);
-                                    delete _lastRemoteTs[lc.storageKey];
-                                    changed = true;
-                                }
-                            });
-                        }
-                    });
-                }
-
-                if (changed || reg.list.length !== beforeLen) {
-                    saveCompanyRegistry(reg);
-                }
+                        return;
+                    }
+                    if (!globalCfg || !globalCfg.dbUrl) return;
+                    // Bu cihazda olmayan şirket: kendi kimliğiyle, BOŞ yer tutucu olarak eklenir; verisi buluttan gelir
+                    const stamp = Date.now() + Math.floor(Math.random() * 1000);
+                    const entry = { id: 'CMP-' + stamp, ad: mc.ad || 'Şirket', storageKey: 'AS_YAPI_DB_' + stamp };
+                    storageSet(entry.storageKey, JSON.stringify(makeAwaitingPlaceholder(entry.storageKey, entry.ad, mc.cmpUid)));
+                    try {
+                        localStorage.setItem(_cloudCfgKeyFor(entry.storageKey), JSON.stringify({
+                            enabled: true, dbUrl: globalCfg.dbUrl, syncKey: mc.syncKey, secret: globalCfg.secret || '', encPass: globalCfg.encPass || '', lastSync: ''
+                        }));
+                    } catch (e) {}
+                    reg.list.push(entry);
+                    changed = true;
+                });
+                if (changed) saveCompanyRegistry(reg);
                 return { ok: true, changed };
             } catch (e) {
                 return { ok: false, reason: e.message };
@@ -2923,12 +2895,13 @@
                 updateCloudBadge('Buluta Yazılıyor...');
                 const remote = await fetchRemoteDb(cfg);
                 if (STORAGE_KEY !== targetKey) throw new Error('Aktif şirket değişti');
-                if (db._isDefaultSample && remote.data && remote.data.sirket) {
+                if ((db._isDefaultSample || db._awaitingCloud) && remote.data && remote.data.sirket) {
                     isCloudPushing = false;
                     return await pullFromCloud(silent, true);
                 }
+                if (db._awaitingCloud) { isCloudPushing = false; hasPendingCloudPush = false; setPendingPushFlag(targetKey, false); updateCloudBadge('Buluttan Veri Bekleniyor'); return false; }
                 if (remote.data && remote.data.sirket) {
-                    const uidErr = checkCompanyUid(db, remote.data);
+                    const uidErr = checkCompanyUid(db, remote.data, false);
                     if (uidErr) throw new Error(uidErr);
                     const merged = mergeDb(db, normalizeDb(remote.data));
                     if (dbSig(merged) !== dbSig(db)) {
@@ -2992,17 +2965,20 @@
                     return false;
                 }
                 const remoteNorm = normalizeDb(remote.data);
-                if (!forceOverwrite && !db._isDefaultSample) {
-                    const uidErr = checkCompanyUid(db, remote.data);
+                const replaceLocal = forceOverwrite || db._isDefaultSample || db._awaitingCloud;
+                if (db._awaitingCloud && db._cmpUid && remote.data._cmpUid && db._cmpUid !== remote.data._cmpUid) throw new Error('Bu bulut kanalı başka bir şirkete ait! Veriler karışmasın diye eşitleme durduruldu.');
+                if (!replaceLocal) {
+                    const uidErr = checkCompanyUid(db, remote.data, false);
                     if (uidErr) throw new Error(uidErr);
                 }
                 let newDb;
-                if (forceOverwrite || db._isDefaultSample) newDb = remoteNorm;
+                if (replaceLocal) newDb = { ...remoteNorm };
                 else newDb = mergeDb(db, remoteNorm);
+                delete newDb._awaitingCloud;
                 newDb._isDefaultSample = false;
                 _lastRemoteTs[targetStorageKey] = Number(remote.data._updatedAt) || 0;
                 const changedLocal = dbSig(newDb) !== dbSig(db);
-                const needPush = !forceOverwrite && dbSig(newDb) !== dbSig(remoteNorm);
+                const needPush = !replaceLocal && dbSig(newDb) !== dbSig(remoteNorm);
                 db = normalizeDb(newDb);
                 storageSet(STORAGE_KEY, JSON.stringify(db));
                 takeSyncSnapshot();
@@ -3131,6 +3107,69 @@
             }
         }
 
+        // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
+
+
+        // ============================================================
+        // v2027.3.2 — ŞİRKET KARIŞMASINA KARŞI KORUMA, ÖRNEK VERİ TEMİZLEME, "ESAS AL" EŞİTLEME
+        // ============================================================
+
+        // Buluttan eklenen ama verisi henüz gelmemiş şirket için boş yer tutucu (örnek veri İÇERMEZ)
+
+
+        // ---------- Örnek (demo) kayıt tanıma ----------
+        const DEMO_IGNORE_KEYS = new Set(['_m', 'sifre', 'sifreHash', 'kurtarmaHash', 'kurtarmaTarih', 'sifreDegistirmeli', 'sonGiris']);
+        let _demoIndexCache = null;
+
+
+
+
+
+        // Verisinin tamamı örnek kayıtlardan oluşan şirket kopyası (gerçek veri yok)
+
+
+        // Listede birden fazla şirket varken, tamamen örnek veriden oluşan kopyaları listeden gizler (veri silinmez, eşitleme kapanır)
+
+
+        // Gerçek veriye örnek kayıt karışmış şirketlerde bulut eşitlemesi, temizlenene kadar otomatik duraklatılır
+
+
+        // Bu cihazda bilerek kaldırılan şirketler buluttaki listeden tekrar eklenmez
+        const IGNORED_UIDS_KEY = 'AS_YAPI_IGNORED_CMPUIDS_V1';
+
+
+
+
+
+
+        // ---------- Şirket listesi (bulut) — yalnızca şirket kimliği (cmpUid) ile eşleşir ----------
+
+
+
+
+
+
+        // ---------- Eşleme kodu / buluttan bağlama ----------
+
+
+        // ---------- Şirket silme: yalnızca BU cihazdan kaldırır, diğer cihazlara ve buluta dokunmaz ----------
+
+
+        // ---------- "Bu Cihazdakini Esas Al": buluttaki kopyayı bu cihazdaki veriyle değiştirir ----------
+
+
+
+
+        // ---------- Örnek (demo) kayıt temizleme ----------
+        const DEMO_COLL_LABEL = { kullanicilar: 'Kullanıcı', cariler: 'Cari', kasalar: 'Kasa', kasaHareketleri: 'Kasa hareketi', stoklar: 'Stok kartı', stokHareketleri: 'Stok hareketi', projeler: 'Proje', projeGiderleri: 'Proje gelir/gider', teklifler: 'Teklif', taksitler: 'Taksit', vadeliIslemler: 'Çek/Senet', personeller: 'Personel', personelHareketleri: 'Personel hareketi', faturalar: 'Fatura' };
+
+
+
+
+
+
+        // ---------- Yedekten geri yükleme: bulutla otomatik birleştirme YAPILMAZ ----------
+
         const BIRIM_LIST = ['Adet', 'Torba', 'Ton', 'Kova', 'Paket', 'Kg', 'Litre', 'm²', 'm³', 'Metre', 'Mtül'];
 
 
@@ -3153,9 +3192,15 @@
         // ---------- Şirket kimliği: farklı şirketlerin verisi asla birleşmez ----------
 
 
+        // allowAdopt: yalnızca kullanıcının bilerek yaptığı eşleme işlemlerinde (eşleme kodu, buluttan indir) true olur.
+        // Arka plandaki otomatik eşitleme, kimliği olmayan bir kopyayı başka bir kanala ASLA bağlamaz.
 
 
-        // Şirket listesinde aynı isimli iki ayrı şirket artık silinmez; yalnızca gerçekten aynı kayıtlar (aynı depolama / kanal) birleştirilir
+
+
+
+        // Aynı şirketin (aynı kimlik veya aynı kanal) birden fazla kopyası listede olmaz.
+        // Fazla kopya listeden çıkarılır ve bulut eşitlemesi kapatılır; cihazdaki verisi silinmez.
 
 
         // ---------- Bekleyen bulut gönderimi bayrağı (kapanışta yarım kalırsa açılışta tamamlanır) ----------
@@ -4110,14 +4155,19 @@
         }
 
         function mergeDb(local, remote) {
+            // Örnek veri ya da buluttan beklenen boş kopya ASLA gerçek veriyle birleştirilmez
+            if (local && (local._awaitingCloud || local._isDefaultSample)) { const r = { ...remote }; delete r._awaitingCloud; r._isDefaultSample = false; return r; }
             const out = { ...remote, ...local };
             const tomb = { ...(remote._tomb || {}) };
             Object.entries(local._tomb || {}).forEach(([k, v]) => { if (!(Number(tomb[k]) >= Number(v))) tomb[k] = v; });
             const cutoff = Date.now() - 200 * 864e5;
             Object.keys(tomb).forEach(k => { if (Number(tomb[k]) < cutoff) delete tomb[k]; });
+            // Örnek (demo) kayıtlar başka bir kopyadan bu şirkete ASLA taşınmaz
+            const demoOk = Boolean(local.ayarlar && local.ayarlar.demoKayitKabul);
+            const isDemo = (c, r) => !demoOk && typeof isDemoRecord === 'function' && isDemoRecord(c, r);
             SYNC_COLLS.forEach(c => {
                 const L = Array.isArray(local[c]) ? local[c] : [];
-                const R = Array.isArray(remote[c]) ? remote[c] : [];
+                const R = (Array.isArray(remote[c]) ? remote[c] : []).filter(r => !isDemo(c, r) || L.some(l => l && r && String(l.id) === String(r.id) && isDemo(c, l)));
                 const rMap = new Map();
                 R.forEach(r => { if (r && r.id != null && !rMap.has(String(r.id))) rMap.set(String(r.id), r); });
                 const res = [];
@@ -4130,6 +4180,7 @@
                     const r = rMap.get(id);
                     let w = l;
                     if (r && (Number(r._m) || 0) > (Number(l._m) || 0)) w = r;
+                    else if (r && !r._m && !l._m && isDemo(c, l) && !isDemo(c, r)) w = r;
                     const t = Number(tomb[c + ':' + id]) || 0;
                     if (t && t >= (Number(w._m) || 0)) return;
                     res.push(w);
@@ -4153,7 +4204,7 @@
             const sec = { ...rs, ...ls };
             SYNC_SECTIONS.forEach(k => {
                 const lt = Number(ls[k]) || 0, rt = Number(rs[k]) || 0;
-                if (rt > lt && remote[k] !== undefined) { out[k] = remote[k]; sec[k] = rt; }
+                if (rt > lt && remote[k] !== undefined && !(k === 'sirket' && !demoOk && typeof isDemoSirket === 'function' && isDemoSirket(remote[k]) && !isDemoSirket(local[k]))) { out[k] = remote[k]; sec[k] = rt; }
                 else if (local[k] !== undefined) { out[k] = local[k]; sec[k] = lt; }
             });
             // Arka plan görseli cihaza özeldir, buluttan gelen ile ezilmez
@@ -6078,16 +6129,24 @@
         function newCompanyUid() { return 'CMPUID-' + randomCode(3, 6); }
 
         function companyUidOf(sKey) {
-            if (sKey === STORAGE_KEY && typeof db !== 'undefined' && db) return db._cmpUid || '';
-            try { const d = JSON.parse(storageGet(sKey) || 'null'); return (d && d._cmpUid) || ''; } catch (e) { return ''; }
-        }
-
-        function checkCompanyUid(localDb, remoteData) {
-            const l = localDb && localDb._cmpUid, r = remoteData && remoteData._cmpUid;
-            if (l && r && l !== r) return 'Bu bulut kanalı başka bir şirkete ait! Veriler karışmasın diye eşitleme durduruldu. Ayarlar → Bulut ekranındaki kanal anahtarını kontrol edin.';
-            if (!l && r && localDb) localDb._cmpUid = r;
+            try { const d = JSON.parse(storageGet(sKey) || 'null'); if (d && d._cmpUid) return d._cmpUid; } catch (e) {}
+            if (sKey === STORAGE_KEY && typeof db !== 'undefined' && db && db._cmpUid) return db._cmpUid;
             return '';
         }
+
+        function checkCompanyUid(localDb, remoteData, allowAdopt = false) {
+            const l = localDb && localDb._cmpUid, r = remoteData && remoteData._cmpUid;
+            if (l && r && l !== r) return 'Bu bulut kanalı başka bir şirkete ait! Veriler karışmasın diye eşitleme durduruldu. Ayarlar → Bulut ekranındaki kanal anahtarını kontrol edin.';
+            if (!l && r && localDb) {
+                if (!allowAdopt) return 'Bu cihazdaki şirket kopyası buluttaki kayıtla henüz eşleştirilmemiş. Karışıklık olmasın diye otomatik eşitleme durduruldu. Ayarlar → Bulut → "Buluttakini Cihaza İndir" veya "Bu Cihazdakini Esas Al" ile eşleyin.';
+                localDb._cmpUid = r;
+            }
+            return '';
+        }
+
+        function _cloudCfgKeyFor(sKey) { return (sKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + sKey); }
+
+        function _rawCloudCfg(sKey) { try { return JSON.parse(localStorage.getItem(_cloudCfgKeyFor(sKey)) || 'null'); } catch (e) { return null; } }
 
         function setPendingPushFlag(sKey, on) {
             try {
@@ -6295,6 +6354,250 @@
             focusRowByInputId('fkMiktar_' + (faturaDraft.kalemler.length - 1));
         }
 
+        function isLoadedActive(sKey) { try { return sKey === STORAGE_KEY && !!db; } catch (e) { return false; } }
+
+        function makeAwaitingPlaceholder(sKey, name, uid) {
+            let ad = name || '';
+            if (!ad) { try { const r = JSON.parse(storageGet(COMPANIES_KEY) || 'null'); const e = r && r.list && r.list.find(c => c.storageKey === sKey); if (e) ad = e.ad; } catch (e) {} }
+            const d = normalizeDb(getEmptyCompanyDB(ad || 'Şirket', ad || 'Şirket', String(new Date().getFullYear()), ''));
+            d.kullanicilar = d.kullanicilar.map(u => ({ ...u, sifre: '', sifreHash: 'pbkdf2$1$00$00' }));
+            d._awaitingCloud = true;
+            d._isDefaultSample = false;
+            d._updatedAt = 0;
+            if (uid) d._cmpUid = uid;
+            return d;
+        }
+
+        function demoIndex() {
+            if (_demoIndexCache) return _demoIndexCache;
+            const d = getDefaultDB();
+            const idx = {};
+            SYNC_COLLS.forEach(c => { idx[c] = new Map(); (d[c] || []).forEach(r => { if (r && r.id != null) idx[c].set(String(r.id), r); }); });
+            _demoIndexCache = idx;
+            return idx;
+        }
+
+        function _deq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+        function isDemoRecord(c, r) {
+            if (!r || r.id == null) return false;
+            if (c === 'kullanicilar' && (r.username === 'admin' || (typeof currentUser !== 'undefined' && currentUser && currentUser.username === r.username))) return false;
+            const m = demoIndex()[c];
+            const demo = m && m.get(String(r.id));
+            if (!demo) return false;
+            const keys = (c === 'kullanicilar') ? ['username', 'adSoyad', 'rol'] : Object.keys(demo);
+            for (const k of keys) {
+                if (DEMO_IGNORE_KEYS.has(k)) continue;
+                if (!_deq(demo[k], r[k])) return false;
+            }
+            return true;
+        }
+
+        function isDemoSirket(s) {
+            return !!s && String(s.vergiNo || '') === '1234567890' && String(s.kisaAd || '').trim() === 'AS YAPI MARKET';
+        }
+
+        function findDemoRecords(d, ignoreAccept = false) {
+            const out = [];
+            if (!d) return out;
+            if (!ignoreAccept && d.ayarlar && d.ayarlar.demoKayitKabul) return out;
+            SYNC_COLLS.forEach(c => {
+                if (c === 'islemLoglari' || c === 'onayBekleyenTalepler') return;
+                (d[c] || []).forEach(r => { if (isDemoRecord(c, r)) out.push([c, r]); });
+            });
+            return out;
+        }
+
+        function isPureDemoDb(d) {
+            if (!d || !isDemoSirket(d.sirket)) return false;
+            for (const c of SYNC_COLLS) {
+                if (c === 'islemLoglari' || c === 'onayBekleyenTalepler') continue;
+                for (const r of (d[c] || [])) { if (r && r.id != null && !(c === 'kullanicilar' && r.username === 'admin' && r.adSoyad === 'Sistem Yöneticisi') && !isDemoRecord(c, r)) return false; }
+            }
+            return true;
+        }
+
+        function hidePureDemoCompanies(reg) {
+            if (!reg || !Array.isArray(reg.list) || reg.list.length <= 1) return false;
+            const pure = reg.list.filter(c => { if (isLoadedActive(c.storageKey)) return false; try { return isPureDemoDb(JSON.parse(storageGet(c.storageKey) || 'null')); } catch (e) { return false; } });
+            if (!pure.length || pure.length === reg.list.length) return false;
+            pure.forEach(c => {
+                const p = _rawCloudCfg(c.storageKey);
+                if (p && p.enabled) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(p)); } catch (e) {} }
+                const uidv = companyUidOf(c.storageKey);
+                if (uidv) addIgnoredUid(uidv);
+            });
+            reg.list = reg.list.filter(c => !pure.includes(c));
+            if (!reg.list.some(x => x.id === reg.activeId)) reg.activeId = reg.list[0].id;
+            return true;
+        }
+
+        function pauseContaminatedCompanies(reg) {
+            try {
+                (reg.list || []).forEach(c => {
+                    const p = _rawCloudCfg(c.storageKey);
+                    if (!p || !p.enabled) return;
+                    let d = null; try { d = JSON.parse(storageGet(c.storageKey) || 'null'); } catch (e) {}
+                    if (!d || d._awaitingCloud || isPureDemoDb(d)) return;
+                    if (findDemoRecords(d).length) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(p)); } catch (e) {} }
+                });
+            } catch (e) {}
+        }
+
+        function getIgnoredUids() { try { return JSON.parse(localStorage.getItem(IGNORED_UIDS_KEY) || '[]'); } catch (e) { return []; } }
+
+        function addIgnoredUid(u) { if (!u) return; const a = getIgnoredUids(); if (!a.includes(u)) { a.push(u); try { localStorage.setItem(IGNORED_UIDS_KEY, JSON.stringify(a.slice(-50))); } catch (e) {} } }
+
+        function removeIgnoredUid(u) { try { localStorage.setItem(IGNORED_UIDS_KEY, JSON.stringify(getIgnoredUids().filter(x => x !== u))); } catch (e) {} }
+
+        function _metaEntryOk(mc) { return mc && mc.cmpUid && mc.syncKey && isStrongSyncKey(mc.syncKey); }
+
+        async function forceMasterPushCore(sKey) {
+            const cfg = getCloudConfig(sKey);
+            if (!cfg.dbUrl) throw new Error('Önce Firebase adresini kaydedin.');
+            const url = buildCloudEndpoint(cfg);
+            const remote = await fetchRemoteDb(cfg);
+            const r = remote.data || null;
+            if (r && r._cmpUid && db._cmpUid && r._cmpUid !== db._cmpUid) throw new Error('Bu bulut kanalı başka bir şirkete ait! İşlem yapılmadı.');
+            if (!db._cmpUid) db._cmpUid = (r && r._cmpUid) || newCompanyUid();
+            const now = Date.now();
+            if (!db._tomb || typeof db._tomb !== 'object') db._tomb = {};
+            if (!db._sec || typeof db._sec !== 'object') db._sec = {};
+            SYNC_COLLS.forEach(c => {
+                const local = new Set((db[c] || []).filter(x => x && x.id != null).map(x => String(x.id)));
+                if (r && Array.isArray(r[c]) && c !== 'islemLoglari') r[c].forEach(x => { if (x && x.id != null && !local.has(String(x.id))) db._tomb[c + ':' + x.id] = now; });
+                (db[c] || []).forEach(x => { if (x && x.id != null) x._m = now; });
+            });
+            SYNC_SECTIONS.forEach(k => { db._sec[k] = now; });
+            delete db._awaitingCloud;
+            db._isDefaultSample = false;
+            db._updatedAt = now;
+            db._updatedBy = currentUser ? currentUser.username : 'sistem';
+            storageSet(sKey, JSON.stringify(db));
+            takeSyncSnapshot();
+            const payload = await buildCloudPayload(db, cfg);
+            const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            _lastRemoteTs[sKey] = now;
+            hasPendingCloudPush = false;
+            setPendingPushFlag(sKey, false);
+            cfg.enabled = true;
+            cfg.lastSync = `${todayStr()} ${new Date().toLocaleTimeString('tr-TR')}`;
+            saveCloudConfig(cfg, sKey);
+            updateCloudBadge(cfg.encPass ? 'Bulut Güncel ✓ 🔐' : 'Bulut Güncel ✓');
+            pushGlobalMetaToCloud().catch(() => {});
+        }
+
+        function forceMasterPush() {
+            if (!requireAdmin()) return;
+            const sKey = STORAGE_KEY;
+            const cfg = getCloudConfig(sKey);
+            if (!cfg.dbUrl) return showToast('Önce Firebase adresini ve anahtarları kaydedin.', true);
+            showConfirmModal('Bu Cihazdakini Esas Al',
+                `<strong>"${escHtml(db.sirket.kisaAd)}"</strong> şirketinin buluttaki kopyası, bu cihazdaki verilerle <strong>tamamen değiştirilecek</strong>.<br><br>Bu cihazda olmayan ama bulutta bulunan kayıtlar diğer cihazlardan da silinir. Diğer cihazlar bir sonraki eşitlemede bu cihazdaki veriyi alır.<br><br>Bu cihazdaki verinin doğru ve eksiksiz olduğundan eminseniz onaylayın.`,
+                async function() {
+                    try {
+                        updateCloudBadge('Buluta Yazılıyor...');
+                        await forceMasterPushCore(sKey);
+                        addAuditLog('Bulut: Bu Cihaz Esas Alındı', 'Buluttaki kopya bu cihazdaki veriyle değiştirildi.');
+                        saveDB({ silentLog: true });
+                        showToast('✅ Buluttaki veri bu cihazdaki veriyle değiştirildi. Diğer cihazlar bu veriyi alacak.');
+                        if (currentModule === 'ayarlar') openModule('ayarlar', 'bulut');
+                    } catch (err) {
+                        updateCloudBadge('Bulut Bağlantı Hatası!', true);
+                        showToast('❌ İşlem yapılamadı: ' + err.message, true);
+                    }
+                });
+        }
+
+        function _demoLabel(r) { return r.unvan || r.ad || r.adSoyad || r.evrakNo || r.aciklama || r.username || ''; }
+
+        function acceptDemoRecords() {
+            if (!requireAdmin()) return;
+            showConfirmModal('Örnek Kayıtları Koru', 'Listelenen kayıtlar sizin kullandığınız kayıtlarsa silinmez ve bu uyarı bir daha gösterilmez. Bulut eşitlemesini Ayarlar → Bulut ekranından yeniden açabilirsiniz.', function() {
+                db.ayarlar = { ...(db.ayarlar || {}), demoKayitKabul: true };
+                saveDB({ silentLog: true });
+                openModule('ayarlar', 'bulut');
+            });
+        }
+
+        function openDemoCleanup() {
+            if (!requireAdmin()) return;
+            const list = findDemoRecords(db);
+            if (!list.length) return showToast('✅ Bu şirkette örnek (demo) kayıt bulunamadı.');
+            const rows = list.map(([c, r]) => `<tr><td>${escHtml(DEMO_COLL_LABEL[c] || c)}</td><td>${escHtml(String(r.id))}</td><td>${escHtml(_demoLabel(r))}</td></tr>`).join('');
+            openEditModal('🧹 Örnek (Demo) Kayıtları Temizle',
+                `<p style="line-height:1.6; margin-bottom:8px;"><strong>"${escHtml(db.sirket.kisaAd)}"</strong> şirketinde, programın ilk kurulumdaki <strong>örnek kayıtlarıyla birebir aynı</strong> ${list.length} kayıt bulundu. Bunlar sizin girdiğiniz kayıtlar değildir. Silinsinler mi?</p>
+                <div class="table-wrap" style="max-height:300px; overflow:auto;"><table class="win-table"><thead><tr><th>Tür</th><th>Kod</th><th>Ad / Açıklama</th></tr></thead><tbody>${rows}</tbody></table></div>
+                <p style="font-size:11px; color:#64748b; margin-top:8px;">Silme işleminden önce otomatik yedek alınır. Bulut açıksa, temizlenmiş veri buluta "esas" olarak yazılır ve diğer cihazlardan da kaldırılır.</p>`,
+                async function() {
+                    closeEditModal();
+                    try { downloadBackupJSON(true); } catch (e) {}
+                    const rm = new Set(list.map(([c, r]) => c + ':' + r.id));
+                    SYNC_COLLS.forEach(c => { if (Array.isArray(db[c])) db[c] = db[c].filter(r => !(r && r.id != null && rm.has(c + ':' + r.id))); });
+                    addAuditLog('Örnek Kayıtlar Temizlendi', `${list.length} örnek (demo) kayıt silindi.`);
+                    saveDB({ silentLog: true });
+                    const cfg = getCloudConfig();
+                    if (cfg.dbUrl && cfg.syncKey && _rawCloudCfg(STORAGE_KEY)) {
+                        try { await forceMasterPushCore(STORAGE_KEY); showToast(`✅ ${list.length} örnek kayıt silindi ve bulut güncellendi.`); }
+                        catch (err) { showToast('⚠️ Kayıtlar silindi ama bulut güncellenemedi: ' + err.message, true); }
+                    } else {
+                        showToast(`✅ ${list.length} örnek kayıt silindi.`);
+                    }
+                    openModule('ayarlar', 'bulut');
+                });
+            document.getElementById('editModalSaveBtn').textContent = '🧹 Örnek Kayıtları Sil';
+        }
+
+        function _continueRestore(parsed, fileName) {
+            const pauseCloud = (sKey) => { const p = _rawCloudCfg(sKey); if (p && p.enabled) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(sKey), JSON.stringify(p)); } catch (e) {} return true; } return false; };
+            const note = '<br><br>Güvenlik için bu şirketlerin bulut eşitlemesi <strong>duraklatılır</strong>. Yüklenen veriyi kontrol ettikten sonra Ayarlar → Bulut ekranında <strong>"⬆️ Bu Cihazdakini Esas Al"</strong> ile buluttaki kopyayı bu yedekle değiştirebilirsiniz.';
+            if (parsed && parsed._multiCompanyBackup === true && Array.isArray(parsed.companies) && parsed.registry && Array.isArray(parsed.registry.list)) {
+                showConfirmModal('Çoklu Şirket Yedeği Geri Yükleme Onayı',
+                    `"${escHtml(fileName)}" dosyasındaki ${parsed.companies.length} şirket geri yüklenecektir. Mevcut veriler bu yedekle değiştirilir.${note}`,
+                    function() {
+                        let paused = 0;
+                        parsed.companies.forEach(item => {
+                            if (item.meta && item.meta.storageKey && item.data) {
+                                const d = normalizeDb(item.data); d._isDefaultSample = false; delete d._awaitingCloud;
+                                storageSet(item.meta.storageKey, JSON.stringify(d));
+                                if (pauseCloud(item.meta.storageKey)) paused++;
+                            }
+                        });
+                        saveCompanyRegistry(parsed.registry);
+                        const active = parsed.registry.list.find(c => c.id === parsed.registry.activeId) || parsed.registry.list[0];
+                        if (active) STORAGE_KEY = active.storageKey;
+                        db = loadDB();
+                        takeSyncSnapshot();
+                        addAuditLog('Yedekten Geri Yükleme', `${parsed.companies.length} şirketlik yedek yüklendi (${fileName}).`);
+                        saveDB({ silentLog: true });
+                        runSecurityMigrations();
+                        applyFreshDbToUi(false);
+                        updateCloudBadge();
+                        showToast(`✅ ${parsed.companies.length} şirket geri yüklendi.${paused ? ' Bulut eşitlemesi duraklatıldı.' : ''}`);
+                    });
+                return;
+            }
+            if (!parsed || !parsed.sirket || !Array.isArray(parsed.cariler)) return showToast('❌ Geçersiz yedek dosyası formatı!', true);
+            showConfirmModal('Yedekten Geri Yükleme Onayı',
+                `"${escHtml(fileName)}" yedek dosyasındaki veriler mevcut şirketin üzerine yazılacaktır.${note}`,
+                function() {
+                    const paused = pauseCloud(STORAGE_KEY);
+                    const keepUid = db._cmpUid;
+                    db = normalizeDb(parsed);
+                    db._isDefaultSample = false;
+                    delete db._awaitingCloud;
+                    if (!db._cmpUid && keepUid) db._cmpUid = keepUid;
+                    takeSyncSnapshot();
+                    addAuditLog('Yedekten Geri Yükleme', `Tek şirket yedeği yüklendi (${fileName}).`);
+                    saveDB({ silentLog: true });
+                    runSecurityMigrations();
+                    applyFreshDbToUi(false);
+                    updateCloudBadge();
+                    showToast('✅ Yedek geri yüklendi.' + (paused ? ' Bulut eşitlemesi duraklatıldı.' : ''));
+                });
+        }
+
         // ============================================================
         // 3. KULLANICI GİRİŞİ, YETKİLENDİRME VE SİSTEMDEN ÇIKIŞ
         // ============================================================
@@ -6385,45 +6688,45 @@
             try {
                 const remote = await fetchRemoteDb(cfgTry);
                 const remoteData = remote.data;
-                if (!remoteData || typeof remoteData !== 'object' || !remoteData.sirket) {
-                    throw new Error('Bu kanal anahtarında kayıtlı şirket verisi bulunamadı.');
-                }
+                if (!remoteData || typeof remoteData !== 'object' || !remoteData.sirket) throw new Error('Bu kanal anahtarında kayıtlı şirket verisi bulunamadı.');
                 const reg = getCompanyRegistry();
-                const normSync = syncKey.trim().toUpperCase();
-                const normName = String(remoteData.sirket.kisaAd || '').trim().toUpperCase();
-                let existingCmp = reg.list.find(c => {
-                    const cc = getCloudConfig(c.storageKey);
-                    const cSync = String(cc.syncKey || '').trim().toUpperCase();
-                    if (normSync && cc.dbUrl && cSync === normSync) return true;
-                    if (remoteData._cmpUid && companyUidOf(c.storageKey) === remoteData._cmpUid) return true;
-                    return false;
-                });
-                // Bu cihazda yalnızca örnek (demo) veri varsa onun yerine kullan, gereksiz ikinci şirket oluşmasın
-                if (!existingCmp) existingCmp = reg.list.find(c => { try { const d = JSON.parse(storageGet(c.storageKey) || 'null'); return !d || d._isDefaultSample; } catch (e) { return false; } });
-                const cmpId = existingCmp ? existingCmp.id : ('CMP-' + Date.now());
-                const sKey = existingCmp ? existingCmp.storageKey : ('AS_YAPI_DB_' + Date.now());
-                if (existingCmp) {
-                    try {
-                        const loc = JSON.parse(storageGet(existingCmp.storageKey) || 'null');
-                        if (loc && !loc._isDefaultSample) { const e2 = checkCompanyUid(loc, remoteData); if (e2) throw new Error(e2); }
-                    } catch (e) { if (String(e.message).includes('başka bir şirkete')) throw e; }
+                const rUid = remoteData._cmpUid || '';
+                // Yalnızca AYNI şirket (aynı kimlik) varsa onun üzerine yazılır; aksi halde yeni şirket girişi açılır
+                let target = rUid ? reg.list.find(c => companyUidOf(c.storageKey) === rUid) : null;
+                if (!target) target = reg.list.find(c => { const cc = _rawCloudCfg(c.storageKey); if (!cc || !cc.dbUrl || String(cc.syncKey || '').toUpperCase() !== syncKey.toUpperCase()) return false; const u = companyUidOf(c.storageKey); return !u || u === rUid; });
+                // Hiç dokunulmamış örnek şirket varsa onun yerine kullanılır (gereksiz ikinci şirket oluşmasın)
+                if (!target) target = reg.list.find(c => { try { const d = JSON.parse(storageGet(c.storageKey) || 'null'); const cc = _rawCloudCfg(c.storageKey); return d && isPureDemoDb(d) && !(cc && cc.enabled); } catch (e) { return false; } });
+                let entry = target;
+                if (!entry) {
+                    const stamp = Date.now();
+                    entry = { id: 'CMP-' + stamp, ad: remoteData.sirket.kisaAd || syncKey, storageKey: 'AS_YAPI_DB_' + stamp };
+                    reg.list.push(entry);
                 }
                 const norm = normalizeDb(remoteData);
                 norm._isDefaultSample = false;
-                storageSet(sKey, JSON.stringify(norm));
-                if (existingCmp) existingCmp.ad = remoteData.sirket.kisaAd || existingCmp.ad;
-                else reg.list.push({ id: cmpId, ad: remoteData.sirket.kisaAd || syncKey, storageKey: sKey });
-                reg.activeId = cmpId;
+                delete norm._awaitingCloud;
+                storageSet(entry.storageKey, JSON.stringify(norm));
+                entry.ad = remoteData.sirket.kisaAd || entry.ad;
+                if (rUid) removeIgnoredUid(rUid);
+                // Aynı şirketin bu cihazdaki diğer kopyaları listeden çıkar ve eşitlemesi kapanır
+                reg.list = reg.list.filter(c => {
+                    if (c === entry) return true;
+                    const same = (rUid && companyUidOf(c.storageKey) === rUid) || (String((_rawCloudCfg(c.storageKey) || {}).syncKey || '').toUpperCase() === syncKey.toUpperCase());
+                    if (same) { const p = _rawCloudCfg(c.storageKey); if (p) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(p)); } catch (e) {} } }
+                    return !same;
+                });
+                reg.activeId = entry.id;
                 saveCompanyRegistry(reg);
-                STORAGE_KEY = sKey;
-                saveCloudConfig({ enabled: true, dbUrl, syncKey, secret, encPass, lastSync: todayStr() }, sKey);
+                STORAGE_KEY = entry.storageKey;
+                saveCloudConfig({ enabled: true, dbUrl, syncKey, secret, encPass, lastSync: todayStr() }, entry.storageKey);
                 db = loadDB();
                 takeSyncSnapshot();
-                _lastRemoteTs[sKey] = Number(remoteData._updatedAt) || 0;
+                _lastRemoteTs[entry.storageKey] = Number(remoteData._updatedAt) || 0;
                 applyTheme((db.uiPrefs && db.uiPrefs.theme) || 'modern-pro', true);
                 applyWorkspaceBg();
                 refreshBrandUI();
                 updateCloudBadge();
+                await pullGlobalMetaFromCloud().catch(() => {});
                 initLoginModal();
                 runSecurityMigrations();
                 showToast(`☁️ "${db.sirket.kisaAd}" şirketi buluttan eklendi! Şimdi giriş yapabilirsiniz.`);
@@ -6449,25 +6752,19 @@
 
         function deleteCompanyById(cmpId) {
             const reg = getCompanyRegistry();
-            if (reg.list.length <= 1) {
-                showToast('⚠️ Sistemde en az 1 şirket kalmalıdır!', true);
-                return false;
-            }
+            if (reg.list.length <= 1) { showToast('⚠️ Sistemde en az 1 şirket kalmalıdır!', true); return false; }
             const target = reg.list.find(c => c.id === cmpId);
             if (!target) return false;
+            const u = companyUidOf(target.storageKey);
+            if (u) addIgnoredUid(u);
             reg.list = reg.list.filter(c => c.id !== cmpId);
             try { localStorage.removeItem(target.storageKey); } catch (e) {}
-            try { localStorage.removeItem(CLOUD_CFG_KEY + '_' + target.storageKey); } catch (e) {}
+            try { localStorage.removeItem(_cloudCfgKeyFor(target.storageKey)); } catch (e) {}
             try { localStorage.removeItem(THEME_STORAGE_KEY + '_' + target.storageKey); } catch (e) {}
-            delete memoryFallback[target.storageKey];
-
+            try { delete memoryFallback[target.storageKey]; } catch (e) {}
             const wasActive = (reg.activeId === cmpId);
-            if (wasActive) {
-                reg.activeId = reg.list[0].id;
-                STORAGE_KEY = reg.list[0].storageKey;
-            }
+            if (wasActive) { reg.activeId = reg.list[0].id; STORAGE_KEY = reg.list[0].storageKey; }
             saveCompanyRegistry(reg);
-            pushGlobalMetaToCloud(cmpId);
             if (wasActive) {
                 db = loadDB();
                 takeSyncSnapshot();
@@ -6478,9 +6775,8 @@
                 applyWorkspaceBg();
                 refreshBrandUI();
                 updateCloudBadge();
-                updateApprovalBadge();
             }
-            return target.ad;
+            return true;
         }
 
         async function renameCompanyFromLoginSettings() {
@@ -6628,6 +6924,15 @@
             const curReg = getCompanyRegistry();
             if (cmpSelVal && cmpSelVal !== curReg.activeId) {
                 switchActiveCompany(cmpSelVal, true);
+            }
+            if (db && db._awaitingCloud) {
+                await pullFromCloud(true, true).catch(() => false);
+                if (db._awaitingCloud) {
+                    const eb = document.getElementById('loginErrorBox');
+                    if (eb) { eb.textContent = '☁️ Bu şirketin verisi henüz buluttan alınamadı. İnternet bağlantınızı kontrol edip biraz sonra tekrar deneyin.'; eb.style.display = 'block'; }
+                    return;
+                }
+                if (typeof refreshLoginDropdowns === 'function') refreshLoginDropdowns();
             }
             const uname = document.getElementById('loginUserSelect').value;
             const pwInput = document.getElementById('loginPasswordInput');
@@ -11422,10 +11727,11 @@ function editPersonelModal(prsId) {
                     <div class="panel-box" style="border-left:4px solid #2563eb;">
                         <div class="panel-title">
                             <span>☁️ ÇOKLU CİHAZ & BULUT SENKRONİZASYON MERKEZİ</span>
-                            <span class="badge ${cfg.enabled && cfg.dbUrl ? (cfg.encPass ? 'badge-green' : 'badge-amber') : 'badge-amber'}">${cfg.enabled && cfg.dbUrl ? (cfg.encPass ? '🔐 Aktif ve Şifreli' : '⚠️ Aktif ama ŞİFRESİZ') : 'Henüz Yapılandırılmadı'}</span>
+                            <span class="badge ${cfg.enabled && cfg.dbUrl ? (cfg.encPass ? 'badge-green' : 'badge-amber') : 'badge-amber'}">${cfg.enabled && cfg.dbUrl ? (cfg.encPass ? '🔐 Aktif ve Şifreli' : '⚠️ Aktif ama ŞİFRESİZ') : (cfg.dbUrl ? '⏸️ Eşitleme Duraklatıldı' : 'Henüz Yapılandırılmadı')}</span>
                         </div>
                         ${cfg.enabled && cfg.dbUrl && !cfg.encPass ? `<div class="sec-warn">⚠️ Verileriniz buluta şifrelenmeden gönderiliyor. Veritabanı adresini bilen biri carilerinizi, kasalarınızı ve personel bilgilerinizi okuyabilir. Aşağıdan bir <u>Veri Şifreleme Anahtarı</u> belirleyip kaydedin ve aynı anahtarı diğer cihazlarınıza da girin.</div>` : ''}
                         ${yapilandirildi && zayifKanal ? `<div class="sec-warn" style="background:#fffbeb; color:#92400e; border-color:#fcd34d; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;"><span>⚠️ Şirket kanal anahtarınız (${escHtml(cfg.syncKey)}) tahmin edilebilir. Verileri tek tıkla güçlü, otomatik üretilmiş bir anahtara taşıyın.</span><button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="migrateToStrongKey()">🔐 Güçlü Anahtara Geç</button></div>` : ''}
+                        ${(() => { const n = findDemoRecords(db).length; return n && !isPureDemoDb(db) ? `<div class="sec-warn" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;"><span>⚠️ Bu şirkette programın <strong>örnek (demo) kayıtlarından ${n} adet</strong> var. Bunlar sizin girdiğiniz kayıtlar değil. ${cfg.enabled ? '' : 'Karışıklık büyümesin diye bulut eşitlemesi duraklatıldı.'}</span><span style="display:flex; gap:6px; flex-wrap:wrap;"><button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="openDemoCleanup()">🧹 Örnek Kayıtları Temizle</button><button type="button" class="win-btn win-btn-sm" onclick="acceptDemoRecords()">Bunlar benim kayıtlarım</button></span></div>` : ''; })()}
                         <div class="form-grid" style="margin-bottom:10px;">
                             <div class="form-group">
                                 <label>Bulut Senkronizasyon Durumu</label>
@@ -11455,6 +11761,7 @@ function editPersonelModal(prsId) {
                             <button type="button" class="win-btn win-btn-primary" onclick="saveAndTestCloud()">💾 Ayarları Kaydet & Bağlantıyı Test Et</button>
                             ${yapilandirildi && cfg.encPass ? `<button type="button" class="win-btn win-btn-primary" onclick="openPairingCode()">📲 Yeni Cihaz Eşle (Kod Oluştur)</button>` : ''}
                             <button type="button" class="win-btn win-btn-success" onclick="pushToCloud(false)">⬆️ Şimdi Eşitle (Gönder)</button>
+                            ${cfg.dbUrl ? `<button type="button" class="win-btn" onclick="forceMasterPush()" title="Buluttaki kopyayı bu cihazdaki veriyle tamamen değiştirir">⬆️ Bu Cihazdakini Esas Al (Buluta Üzerine Yaz)</button>` : ''}
                             <button type="button" class="win-btn win-btn-amber" onclick="showConfirmModal('Buluttan Tam İndirme', 'Bu cihazdaki veriler buluttaki verilerle TAMAMEN değiştirilecek (birleştirme yapılmaz). Emin misiniz?', function(){ pullFromCloud(false, true); })">⬇️ Buluttakini Cihaza İndir (Üzerine Yaz)</button>
                         </div>
                         <p style="font-size:11px; color:#64748b; margin-top:8px;">Son eşitleme: ${escHtml(cfg.lastSync || '-')}. Eşitleme kayıt bazlıdır: farklı cihazlarda aynı anda girilen kayıtlar birbirini silmez, otomatik birleştirilir.</p>
@@ -11546,16 +11853,48 @@ function editPersonelModal(prsId) {
             try {
                 updateCloudBadge('Bulut Kontrol Ediliyor...');
                 const remote = await fetchRemoteDb(cfg);
-                saveCloudConfig(cfg);
-                pushGlobalMetaToCloud();
-                if (remote.data && remote.data.sirket && db._isDefaultSample) {
-                    await pullFromCloud(false, true);
-                } else {
-                    await pushToCloud(false);
+                const r = remote.data && remote.data.sirket ? remote.data : null;
+                const sKey = STORAGE_KEY;
+                if (!r) {
+                    // Bulutta henüz bu şirketin verisi yok: bu cihazdaki veri gönderilir
+                    saveCloudConfig(cfg, sKey);
+                    await forceMasterPushCore(sKey);
+                    addAuditLog('Bulut Ayarları Güncellendi', `Kanal: ${syncKey} (şifreli)`);
+                    saveDB({ silentLog: true });
+                    showToast('✅ Bulut ayarları kaydedildi ve veriler buluta gönderildi.');
+                    openModule('ayarlar', 'bulut');
+                    return;
                 }
-                addAuditLog('Bulut Ayarları Güncellendi', `Kanal: ${syncKey} (şifreli)`);
-                saveDB({ silentLog: true });
-                openModule('ayarlar', 'bulut');
+                if (db._isDefaultSample || db._awaitingCloud) {
+                    saveCloudConfig(cfg, sKey);
+                    await pullFromCloud(false, true);
+                    openModule('ayarlar', 'bulut');
+                    return;
+                }
+                const remoteDemo = findDemoRecords(normalizeDb(r)).length;
+                if (r._cmpUid && db._cmpUid && r._cmpUid === db._cmpUid && !remoteDemo) {
+                    // Aynı şirket: güvenle birleştirilir
+                    saveCloudConfig(cfg, sKey);
+                    await pushToCloud(false);
+                    pushGlobalMetaToCloud();
+                    addAuditLog('Bulut Ayarları Güncellendi', `Kanal: ${syncKey} (şifreli)`);
+                    saveDB({ silentLog: true });
+                    openModule('ayarlar', 'bulut');
+                    return;
+                }
+                if (r._cmpUid && db._cmpUid && r._cmpUid !== db._cmpUid) throw new Error('Bu kanal başka bir şirkete ait. Ayarlar kaydedilmedi.');
+                // Kimlik doğrulanamadı: kullanıcı hangi verinin esas olacağını seçer, otomatik birleştirme yapılmaz
+                saveCloudConfig({ ...cfg, enabled: false }, sKey);
+                openEditModal('☁️ Bulutta Bu Kanalda Veri Var',
+                    `<p style="line-height:1.6;">Bulutta bu kanalda <strong>"${escHtml(r.sirket.kisaAd || '')}"</strong> adına kayıtlı veri bulundu. Bu cihazdaki <strong>"${escHtml(db.sirket.kisaAd)}"</strong> verisiyle hangisi esas alınsın?</p>
+                    <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+                        <button type="button" class="win-btn win-btn-primary" onclick="closeEditModal(); forceMasterPush();">⬆️ Bu cihazdaki veri esas olsun (buluttakini değiştir)</button>
+                        <button type="button" class="win-btn win-btn-amber" onclick="closeEditModal(); (function(){ const c = getCloudConfig(); c.enabled = true; saveCloudConfig(c); pullFromCloud(false, true).then(() => openModule('ayarlar','bulut')); })();">⬇️ Buluttaki veri esas olsun (bu cihazdakini değiştir)</button>
+                    </div>
+                    <p style="font-size:11px; color:#64748b; margin-top:8px;">Seçim yapmazsanız eşitleme kapalı kalır, hiçbir veri değişmez.</p>`,
+                    function() { closeEditModal(); });
+                document.getElementById('editModalSaveBtn').textContent = 'Vazgeç';
+                updateCloudBadge();
             } catch (err) {
                 updateCloudBadge('Bulut Bağlantı Hatası!', true);
                 showToast('❌ Bulut bağlantı hatası: ' + err.message, true);
