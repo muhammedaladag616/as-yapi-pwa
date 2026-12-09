@@ -1855,6 +1855,30 @@
     </div>
 
     <script>
+    // Tanı kaydı: bir şirketin bulut eşitlemesi kapandığında nedeni (hangi işlem) kaydedilir
+    (function () {
+        try {
+            var LS = window.localStorage, P = 'AS_YAPI_CLOUD_CONFIG_V1', LOGK = 'AS_YAPI_SYNC_LOG';
+            var oSet = LS.setItem.bind(LS), oRem = LS.removeItem.bind(LS), oGet = LS.getItem.bind(LS);
+            var en = function (v) { try { var o = JSON.parse(v); return !!(o && o.enabled); } catch (e) { return false; } };
+            var log = function (k, op) {
+                try {
+                    var st = String((new Error()).stack || '').split('\n').slice(2, 9).map(function (s) { var m = s.match(/at (?:async )?([\w$.]+)/) || s.match(/^([\w$.]+)@/); return m ? m[1] : ''; }).filter(Boolean).join(' < ');
+                    var arr = []; try { arr = JSON.parse(oGet(LOGK) || '[]'); } catch (e) {}
+                    arr.push({ t: new Date().toLocaleString('tr-TR'), k: k.slice(P.length + 1) || 'varsayılan', op: op, s: st });
+                    oSet(LOGK, JSON.stringify(arr.slice(-20)));
+                } catch (e) {}
+            };
+            LS.setItem = function (k, v) {
+                if (String(k).indexOf(P) === 0) { var old = oGet(k); if (old && en(old) && !en(v)) log(String(k), 'kapatıldı'); }
+                return oSet(k, v);
+            };
+            LS.removeItem = function (k) {
+                if (String(k).indexOf(P) === 0) { var old = oGet(k); if (old && en(old)) log(String(k), 'silindi'); }
+                return oRem(k);
+            };
+        } catch (e) {}
+    })();
     // Veri deposu yükleyici: şirket verileri IndexedDB'den okunur, sonra program başlatılır
     (function () {
         var RE = /^(AS_YAPI_DB_\d+|AS_YAPI_MARKET_DB_V2026)$/;
@@ -12086,6 +12110,11 @@ function editPersonelModal(prsId) {
                             ${cfg.dbUrl ? `<button type="button" class="win-btn" onclick="forceMasterPush()" title="Buluttaki kopyayı bu cihazdaki veriyle tamamen değiştirir">⬆️ Bu Cihazdakini Esas Al (Buluta Üzerine Yaz)</button>` : ''}
                             <button type="button" class="win-btn win-btn-amber" onclick="showConfirmModal('Buluttan Tam İndirme', 'Bu cihazdaki veriler buluttaki verilerle TAMAMEN değiştirilecek (birleştirme yapılmaz). Emin misiniz?', function(){ pullFromCloud(false, true); })">⬇️ Buluttakini Cihaza İndir (Üzerine Yaz)</button>
                         </div>
+                        ${(() => { let lg = []; try { lg = JSON.parse(localStorage.getItem('AS_YAPI_SYNC_LOG') || '[]'); } catch (e) {} let used = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); used += k.length + (localStorage.getItem(k) || '').length; } } catch (e) {}
+                            return `<details style="margin-top:10px; font-size:11px; color:#334155;"><summary style="cursor:pointer; font-weight:700;">🔎 Depolama ve Eşitleme Durumu</summary>
+                            <div style="margin-top:6px; line-height:1.6;">Depolama: <strong>${window.__ASY_IDB_OK ? '✅ Geniş alan (IndexedDB)' : '⚠️ Sınırlı alan (yaklaşık 5 MB)'}</strong> · Küçük ayarlar alanı: ${Math.round(used / 1024)} KB · Bu şirketin kayıt anahtarı: ${escHtml(STORAGE_KEY.slice(-10))}</div>
+                            ${lg.length ? `<div style="margin-top:4px;"><strong>Eşitlemenin kapandığı son durumlar:</strong></div>` + lg.slice(-6).reverse().map(x => `<div style="font-family:Consolas,monospace; font-size:10.5px; background:#f1f5f9; padding:3px 6px; border-radius:6px; margin-top:3px; word-break:break-all;">${escHtml(x.t)} · ${escHtml(String(x.k).slice(-10))} · ${escHtml(x.op)} · ${escHtml(x.s)}</div>`).join('') : '<div>Eşitleme kendiliğinden hiç kapanmadı.</div>'}
+                            </details>`; })()}
                         <p style="font-size:11px; color:#64748b; margin-top:8px;">Son eşitleme: ${escHtml(cfg.lastSync || '-')}. Eşitleme kayıt bazlıdır: farklı cihazlarda aynı anda girilen kayıtlar birbirini silmez, otomatik birleştirilir.</p>
                     </div>
                 `;
