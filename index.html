@@ -1395,7 +1395,7 @@
 /* v6 — Telefon: içerik alttaki menü çubuğunun altında kalmaz; sayfa tek parça kayar */
 @media (max-width: 768px) {
     #workspace { display: block !important; padding-bottom: 8px !important; }
-    #workspace::after { content: ''; display: block; height: calc(86px + env(safe-area-inset-bottom)); }
+    #workspace::after { content: ''; display: block; height: calc(150px + env(safe-area-inset-bottom)); }
     #workspace .win-window { flex: none !important; min-height: 0; }
     #workspace .win-body { flex: none !important; overflow-y: visible !important; max-height: none !important; }
 }
@@ -2149,12 +2149,13 @@
             const ws = document.getElementById('workspace');
             if (!ws) return;
             const bgUrl = (db && db.uiPrefs && db.uiPrefs.customBgDataUrl) || storageGet(BG_STORAGE_KEY + '_' + STORAGE_KEY) || '';
+            const mobile = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
             if (bgUrl) {
                 ws.style.backgroundImage = `url("${bgUrl}")`;
                 ws.style.backgroundSize = 'cover';
-                ws.style.backgroundPosition = 'center';
+                ws.style.backgroundPosition = mobile ? 'right bottom' : 'center';
                 ws.style.backgroundRepeat = 'no-repeat';
-                ws.style.backgroundAttachment = 'fixed';
+                ws.style.backgroundAttachment = mobile ? 'scroll' : 'fixed';
             } else {
                 ws.style.backgroundImage = '';
                 ws.style.backgroundSize = '';
@@ -3191,6 +3192,12 @@
 
         // ---------- Canlı eşitleme: program açıkken diğer cihazın kayıtları ~10 sn içinde gelir ----------
         let _liveSyncStarted = false, _liveSyncTick = 0;
+
+
+
+        // ---------- Arka plan: telefonda şirket adının (sağ alt) görünmesi için sağa hizalanır ----------
+
+        window.addEventListener('resize', () => { try { applyWorkspaceBg(); } catch (e) {} });
 
         const BIRIM_LIST = ['Adet', 'Torba', 'Ton', 'Kova', 'Paket', 'Kg', 'Litre', 'm²', 'm³', 'Metre', 'Mtül'];
 
@@ -4229,8 +4236,7 @@
                 if (rt > lt && remote[k] !== undefined && !(k === 'sirket' && !demoOk && typeof isDemoSirket === 'function' && isDemoSirket(remote[k]) && !isDemoSirket(local[k]))) { out[k] = remote[k]; sec[k] = rt; }
                 else if (local[k] !== undefined) { out[k] = local[k]; sec[k] = lt; }
             });
-            // Arka plan görseli cihaza özeldir, buluttan gelen ile ezilmez
-            if (out.uiPrefs && local.uiPrefs) out.uiPrefs = { ...out.uiPrefs, customBgDataUrl: local.uiPrefs.customBgDataUrl || '' };
+            // Arka plan görseli şirkete aittir: hangi cihazda değiştirilirse diğer cihazlara da gider
             out._sec = sec;
             out._tomb = tomb;
             out._updatedAt = Math.max(Number(local._updatedAt) || 0, Number(remote._updatedAt) || 0);
