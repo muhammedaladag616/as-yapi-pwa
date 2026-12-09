@@ -1855,48 +1855,93 @@
     </div>
 
     <script>
-    // Tanı kaydı: bir şirketin bulut eşitlemesi kapandığında nedeni (hangi işlem) kaydedilir
+    // ============================================================
+    // VERİ DEPOSU YÜKLEYİCİ
+    // Tüm program verileri (şirket verileri VE küçük ayarlar) IndexedDB'de tutulur.
+    // Program, localStorage yerine ASY_LS adlı aynı arayüzlü depoyu kullanır; böylece
+    // telefonlarda localStorage kaybolsa/dolsa bile ayarlar ve şirket listesi korunur.
+    // ============================================================
     (function () {
-        try {
-            var LS = window.localStorage, P = 'AS_YAPI_CLOUD_CONFIG_V1', LOGK = 'AS_YAPI_SYNC_LOG';
-            var oSet = LS.setItem.bind(LS), oRem = LS.removeItem.bind(LS), oGet = LS.getItem.bind(LS);
-            var en = function (v) { try { var o = JSON.parse(v); return !!(o && o.enabled); } catch (e) { return false; } };
-            var log = function (k, op) {
+        var REAL = null; try { REAL = window.localStorage; REAL.getItem('x'); } catch (e) { REAL = null; }
+        var BIG = /^(AS_YAPI_DB_\d+|AS_YAPI_MARKET_DB_V2026)$/;
+        var CFGP = 'AS_YAPI_CLOUD_CONFIG_V1', LOGK = 'AS_YAPI_SYNC_LOG', FLAG = 'AS_YAPI_IDB_ACTIVE';
+        var M = new Map();
+        window.__ASY_IDB = M; window.__ASY_IDB_OK = false; window.__ASY_IDB_DB = null;
+        var Q = { pend: new Map(), chain: Promise.resolve(), DEL: '__ASY_DELETE__' };
+        window.__ASY_IDBQ = Q;
+        function op(k) {
+            return new Promise(function (res) {
+                var d = window.__ASY_IDB_DB, v = Q.pend.get(k); Q.pend.delete(k);
+                if (!d) return res();
                 try {
-                    var st = String((new Error()).stack || '').split('\n').slice(2, 9).map(function (s) { var m = s.match(/at (?:async )?([\w$.]+)/) || s.match(/^([\w$.]+)@/); return m ? m[1] : ''; }).filter(Boolean).join(' < ');
-                    var arr = []; try { arr = JSON.parse(oGet(LOGK) || '[]'); } catch (e) {}
-                    arr.push({ t: new Date().toLocaleString('tr-TR'), k: k.slice(P.length + 1) || 'varsayılan', op: op, s: st });
-                    oSet(LOGK, JSON.stringify(arr.slice(-20)));
-                } catch (e) {}
+                    var t = d.transaction('kv', 'readwrite'), s = t.objectStore('kv');
+                    if (v === Q.DEL) s.delete(k); else s.put(v, k);
+                    t.oncomplete = function () { res(); };
+                    t.onerror = t.onabort = function () { try { console.error('IndexedDB yazma hatası', k, t.error); } catch (e) {} res(); };
+                } catch (e) { res(); }
+            });
+        }
+        window.__asyIdbPut = function (k, v) {
+            var had = Q.pend.has(k); Q.pend.set(k, v);
+            if (!had) Q.chain = Q.chain.then(function () { return op(k); });
+            return Q.chain;
+        };
+        function en(v) { try { var o = JSON.parse(v); return !!(o && o.enabled); } catch (e) { return false; } }
+        function logPause(k, what) {
+            try {
+                var st = String((new Error()).stack || '').split('\n').slice(2, 9).map(function (s) { var m = s.match(/at (?:async )?([\w$.]+)/) || s.match(/^([\w$.]+)@/); return m ? m[1] : ''; }).filter(Boolean).join(' < ');
+                var arr = []; try { arr = JSON.parse(M.get(LOGK) || '[]'); } catch (e) {}
+                arr.push({ t: new Date().toLocaleString('tr-TR'), k: k.slice(CFGP.length + 1) || 'varsayılan', op: what, s: st });
+                var v = JSON.stringify(arr.slice(-20)); M.set(LOGK, v); window.__asyIdbPut(LOGK, v);
+            } catch (e) {}
+        }
+        function makeShim() {
+            return {
+                getItem: function (k) { k = String(k); return M.has(k) ? M.get(k) : null; },
+                setItem: function (k, v) {
+                    k = String(k); v = String(v);
+                    if (k.indexOf(CFGP) === 0 && en(M.get(k)) && !en(v)) logPause(k, 'kapatıldı');
+                    M.set(k, v); window.__asyIdbPut(k, v);
+                    if (REAL && !BIG.test(k)) { try { REAL.setItem(k, v); } catch (e) {} }
+                },
+                removeItem: function (k) {
+                    k = String(k);
+                    if (k.indexOf(CFGP) === 0 && en(M.get(k))) logPause(k, 'silindi');
+                    M.delete(k); window.__asyIdbPut(k, Q.DEL);
+                    if (REAL) { try { REAL.removeItem(k); } catch (e) {} }
+                },
+                key: function (i) { return Array.from(M.keys())[i] || null; },
+                get length() { return M.size; },
+                clear: function () { Array.from(M.keys()).forEach(function (k) { window.__asyIdbPut(k, Q.DEL); }); M.clear(); if (REAL) { try { REAL.clear(); } catch (e) {} } }
             };
-            LS.setItem = function (k, v) {
-                if (String(k).indexOf(P) === 0) { var old = oGet(k); if (old && en(old) && !en(v)) log(String(k), 'kapatıldı'); }
-                return oSet(k, v);
-            };
-            LS.removeItem = function (k) {
-                if (String(k).indexOf(P) === 0) { var old = oGet(k); if (old && en(old)) log(String(k), 'silindi'); }
-                return oRem(k);
-            };
+        }
+        function memShim() {
+            var mm = new Map();
+            return { getItem: function (k) { return mm.has(String(k)) ? mm.get(String(k)) : null; }, setItem: function (k, v) { mm.set(String(k), String(v)); }, removeItem: function (k) { mm.delete(String(k)); }, key: function (i) { return Array.from(mm.keys())[i] || null; }, get length() { return mm.size; }, clear: function () { mm.clear(); } };
+        }
+        window.ASY_LS = REAL || memShim();
+        // Program yüklenene kadar ham (stilsiz) ekran görünmesin diye açılış ekranı
+        try {
+            var boot = document.createElement('div');
+            boot.id = 'asyBoot';
+            boot.setAttribute('style', 'position:fixed;inset:0;z-index:2147483646;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;font-family:-apple-system,Segoe UI,Roboto,sans-serif;');
+            boot.innerHTML = '<div style="font-size:22px;font-weight:800;letter-spacing:1px">AS YAPI MARKET</div><div style="width:34px;height:34px;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:asySpin .8s linear infinite"></div><div style="font-size:13px;opacity:.8">Veriler yükleniyor…</div><style>@keyframes asySpin{to{transform:rotate(360deg)}}</style>';
+            (document.body || document.documentElement).appendChild(boot);
         } catch (e) {}
-    })();
-    // Veri deposu yükleyici: şirket verileri IndexedDB'den okunur, sonra program başlatılır
-    (function () {
-        var RE = /^(AS_YAPI_DB_\d+|AS_YAPI_MARKET_DB_V2026)$/;
-        var FLAG = 'AS_YAPI_IDB_ACTIVE';
-        window.__ASY_IDB = new Map(); window.__ASY_IDB_OK = false; window.__ASY_IDB_DB = null;
+        function hideBoot() { try { var b = document.getElementById('asyBoot'); if (b) b.remove(); } catch (e) {} }
         var started = false, timer = null;
         function runMain() {
             if (started) return;
             var src = document.getElementById('asAppMain');
-            // Sayfa henüz tam okunmadıysa (çok hızlı hata durumunda) okunmasını bekle
             if (!src) { document.addEventListener('DOMContentLoaded', runMain); return; }
             started = true; clearTimeout(timer);
             var s = document.createElement('script'); s.textContent = src.textContent;
             src.parentNode.insertBefore(s, src.nextSibling);
             if (document.readyState !== 'loading') document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
+            setTimeout(hideBoot, 50);
         }
         function fail() {
-            var wasActive = false; try { wasActive = localStorage.getItem(FLAG) === '1'; } catch (e) {}
+            var wasActive = false; try { wasActive = !!REAL && REAL.getItem(FLAG) === '1'; } catch (e) {}
             if (!wasActive) return runMain();
             if (started) return;
             if (!document.body || !document.getElementById('asAppMain')) { document.addEventListener('DOMContentLoaded', fail); return; }
@@ -1908,29 +1953,34 @@
             if (!window.indexedDB) throw new Error('IndexedDB yok');
             var req = indexedDB.open('asyapi_store', 1);
             req.onupgradeneeded = function () { req.result.createObjectStore('kv'); };
-            req.onerror = fail; req.onblocked = function () {};
+            req.onerror = fail;
             req.onsuccess = function () {
                 var idb = req.result;
                 var tx = idb.transaction('kv', 'readonly');
                 var cur = tx.objectStore('kv').openCursor();
-                cur.onsuccess = function () { var c = cur.result; if (c) { window.__ASY_IDB.set(String(c.key), c.value); c.continue(); } };
+                cur.onsuccess = function () { var c = cur.result; if (c) { M.set(String(c.key), c.value); c.continue(); } };
                 tx.onerror = fail;
                 tx.oncomplete = function () {
                     if (started) return;
-                    var moves = [];
-                    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && RE.test(k)) moves.push(k); } } catch (e) {}
+                    // localStorage'daki kayıtlar IndexedDB'ye taşınır (IndexedDB'de olan esas alınır)
+                    var keys = [];
+                    try { if (REAL) for (var i = 0; i < REAL.length; i++) { var k = REAL.key(i); if (k) keys.push(k); } } catch (e) {}
                     var finish = function () {
                         if (started) return;
                         window.__ASY_IDB_DB = idb; window.__ASY_IDB_OK = true;
-                        try { localStorage.setItem(FLAG, '1'); } catch (e) {}
+                        window.ASY_LS = makeShim();
+                        try { if (REAL) REAL.setItem(FLAG, '1'); } catch (e) {}
+                        M.set(FLAG, '1');
                         runMain();
                     };
-                    if (!moves.length) return finish();
-                    var w = idb.transaction('kv', 'readwrite'); var ws = w.objectStore('kv');
-                    moves.forEach(function (k) { if (!window.__ASY_IDB.has(k)) { var v = localStorage.getItem(k); ws.put(v, k); window.__ASY_IDB.set(k, v); } });
+                    var moves = keys.filter(function (k) { return !M.has(k); });
+                    var bigs = keys.filter(function (k) { return BIG.test(k); });
+                    if (!moves.length && !bigs.length) return finish();
+                    var w = idb.transaction('kv', 'readwrite'), ws = w.objectStore('kv');
+                    moves.forEach(function (k) { var v = REAL.getItem(k); if (v !== null) { ws.put(v, k); M.set(k, v); } });
                     w.oncomplete = function () {
                         if (started) return;
-                        moves.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+                        bigs.forEach(function (k) { try { REAL.removeItem(k); } catch (e) {} });
                         finish();
                     };
                     w.onerror = w.onabort = function () { if (!started) runMain(); };
@@ -1964,22 +2014,22 @@
         let dirtyMemoryKeys = new Set();
 
         function freeLocalStorageBloat() {
-            try { localStorage.removeItem(BG_STORAGE_KEY); } catch (e) {}
+            try { ASY_LS.removeItem(BG_STORAGE_KEY); } catch (e) {}
             try {
-                let reg = null; try { reg = JSON.parse(localStorage.getItem(COMPANIES_KEY) || 'null'); } catch (e) {}
+                let reg = null; try { reg = JSON.parse(ASY_LS.getItem(COMPANIES_KEY) || 'null'); } catch (e) {}
                 const live = new Set(((reg && reg.list) || []).map(c => c.storageKey));
                 try { if (STORAGE_KEY) live.add(STORAGE_KEY); } catch (e) {}
                 const cfgPrefix = CLOUD_CFG_KEY + '_';
-                for (let i = localStorage.length - 1; i >= 0; i--) {
-                    const key = localStorage.key(i);
+                for (let i = ASY_LS.length - 1; i >= 0; i--) {
+                    const key = ASY_LS.key(i);
                     if (!key) continue;
-                    if (key.startsWith(BG_STORAGE_KEY + '_')) { localStorage.removeItem(key); continue; }
-                    if (key.startsWith('AS_YAPI_TASLAK_')) { localStorage.removeItem(key); continue; }
+                    if (key.startsWith(BG_STORAGE_KEY + '_')) { ASY_LS.removeItem(key); continue; }
+                    if (key.startsWith('AS_YAPI_TASLAK_')) { ASY_LS.removeItem(key); continue; }
                     // Listede olmayan (gizlenmiş / eski) şirket kopyaları
                     if (/^AS_YAPI_DB_\d+$/.test(key) && !live.has(key)) {
-                        localStorage.removeItem(key);
-                        try { localStorage.removeItem(cfgPrefix + key); } catch (e) {}
-                        try { localStorage.removeItem(THEME_STORAGE_KEY + '_' + key); } catch (e) {}
+                        ASY_LS.removeItem(key);
+                        try { ASY_LS.removeItem(cfgPrefix + key); } catch (e) {}
+                        try { ASY_LS.removeItem(THEME_STORAGE_KEY + '_' + key); } catch (e) {}
                     }
                 }
             } catch (e) {}
@@ -1991,7 +2041,7 @@
                 return memoryFallback[k];
             }
             try {
-                const v = localStorage.getItem(k);
+                const v = ASY_LS.getItem(k);
                 if (v !== null) return v;
             } catch (e) {}
             return memoryFallback[k] || null;
@@ -2001,12 +2051,12 @@
             if (_isBigKey(k)) { window.__ASY_IDB.set(k, v); idbPut(k, v); return; }
             memoryFallback[k] = v;
             try {
-                localStorage.setItem(k, v);
+                ASY_LS.setItem(k, v);
                 dirtyMemoryKeys.delete(k);
             } catch (e) {
                 freeLocalStorageBloat();
                 try {
-                    localStorage.setItem(k, v);
+                    ASY_LS.setItem(k, v);
                     dirtyMemoryKeys.delete(k);
                 } catch (e2) {
                     dirtyMemoryKeys.add(k);
@@ -2061,7 +2111,7 @@
                 const sameStorage = [...keep].some(k => k.storageKey === x.c.storageKey);
                 if (!sameStorage) {
                     const p = _rawCloudCfg(x.c.storageKey);
-                    if (p && p.enabled) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(x.c.storageKey), JSON.stringify(p)); } catch (e) {} }
+                    if (p && p.enabled) { p.enabled = false; try { ASY_LS.setItem(_cloudCfgKeyFor(x.c.storageKey), JSON.stringify(p)); } catch (e) {} }
                 }
             });
             reg.list = reg.list.filter(c => keep.has(c));
@@ -2268,7 +2318,7 @@
             const reader = new FileReader();
             reader.onload = async function(e) {
                 const compressed = await compressImageDataUrl(e.target.result, 1280, 0.72, false);
-                try { localStorage.removeItem(BG_STORAGE_KEY); } catch (err) {}
+                try { ASY_LS.removeItem(BG_STORAGE_KEY); } catch (err) {}
                 if (!db.uiPrefs) db.uiPrefs = {};
                 db.uiPrefs.customBgDataUrl = compressed;
                 saveDB();
@@ -2281,7 +2331,7 @@
 
         function clearCustomBg() {
             if (db.uiPrefs) db.uiPrefs.customBgDataUrl = '';
-            try { localStorage.removeItem(BG_STORAGE_KEY); localStorage.removeItem(BG_STORAGE_KEY + '_' + STORAGE_KEY); } catch (e) {}
+            try { ASY_LS.removeItem(BG_STORAGE_KEY); ASY_LS.removeItem(BG_STORAGE_KEY + '_' + STORAGE_KEY); } catch (e) {}
             delete memoryFallback[BG_STORAGE_KEY];
             delete memoryFallback[BG_STORAGE_KEY + '_' + STORAGE_KEY];
             saveDB();
@@ -2802,7 +2852,7 @@
             const sKey = targetKey || STORAGE_KEY;
             const key = (sKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + sKey);
             try {
-                const raw = localStorage.getItem(key);
+                const raw = ASY_LS.getItem(key);
                 if (raw) return JSON.parse(raw);
             } catch (e) {}
             const defSyncKey = (sKey === DEFAULT_STORAGE_KEY) ? 'ASYAPI-2026-MERKEZ' : ('ASYAPI-' + sKey.replace(/[^a-zA-Z0-9]/g, '').slice(-8));
@@ -2814,9 +2864,9 @@
             const key = _cloudCfgKeyFor(sKey);
             const val = JSON.stringify(cfg);
             let ok = false;
-            try { localStorage.setItem(key, val); ok = true; } catch (e) {
+            try { ASY_LS.setItem(key, val); ok = true; } catch (e) {
                 freeLocalStorageBloat();
-                try { localStorage.setItem(key, val); ok = true; } catch (e2) {}
+                try { ASY_LS.setItem(key, val); ok = true; } catch (e2) {}
             }
             if (!ok) showToast('⚠️ Cihazın depolama alanı dolu olduğu için bulut ayarı kaydedilemedi. Ayarlar → Şirket Bilgileri ekranından arka plan görselini kaldırıp tekrar deneyin.', true);
             if (cfg && cfg.dbUrl) saveGlobalCloudBase(cfg.dbUrl, cfg.secret || '', cfg.encPass || '');
@@ -2982,7 +3032,7 @@
                     const stamp = Date.now() + Math.floor(Math.random() * 1000);
                     const entry = { id: 'CMP-' + stamp, ad: mc.ad || 'Şirket', storageKey: 'AS_YAPI_DB_' + stamp };
                     storageSet(entry.storageKey, JSON.stringify(makeAwaitingPlaceholder(entry.storageKey, entry.ad, mc.cmpUid)));
-                    try { localStorage.setItem(_cloudCfgKeyFor(entry.storageKey), JSON.stringify({ ...probe, lastSync: '' })); } catch (e) {}
+                    try { ASY_LS.setItem(_cloudCfgKeyFor(entry.storageKey), JSON.stringify({ ...probe, lastSync: '' })); } catch (e) {}
                     reg.list.push(entry);
                     changed = true;
                 }
@@ -3753,7 +3803,7 @@
         // ŞİFREMİ UNUTTUM / KURTARMA KODU / ŞİFRE DEĞİŞTİRME
         // ============================================================
 
-        // Büyük şirket verileri IndexedDB'de (yüzlerce MB), küçük ayarlar localStorage'da tutulur
+        // Büyük şirket verileri IndexedDB'de (yüzlerce MB), küçük ayarlar ASY_LS'da tutulur
 
 
 
@@ -4033,7 +4083,7 @@
 
         function getMasterRecord() {
             let rec = '';
-            try { rec = localStorage.getItem(MASTER_PASS_KEY) || ''; } catch (e) {}
+            try { rec = ASY_LS.getItem(MASTER_PASS_KEY) || ''; } catch (e) {}
             if (!rec) rec = memoryFallback[MASTER_PASS_KEY] || '';
             if (rec === '1234') rec = '';
             if (!rec && typeof db !== 'undefined' && db && db.sirket && db.sirket.masterPass && db.sirket.masterPass !== '1234') rec = db.sirket.masterPass;
@@ -4131,9 +4181,9 @@
 
         function loginLockKey(uname) { return 'AS_YAPI_LOGINLOCK_' + STORAGE_KEY + '_' + uname; }
 
-        function getLoginLock(uname) { try { return JSON.parse(localStorage.getItem(loginLockKey(uname)) || '{}'); } catch (e) { return {}; } }
+        function getLoginLock(uname) { try { return JSON.parse(ASY_LS.getItem(loginLockKey(uname)) || '{}'); } catch (e) { return {}; } }
 
-        function setLoginLock(uname, obj) { try { localStorage.setItem(loginLockKey(uname), JSON.stringify(obj)); } catch (e) {} }
+        function setLoginLock(uname, obj) { try { ASY_LS.setItem(loginLockKey(uname), JSON.stringify(obj)); } catch (e) {} }
 
         function usageSummary(list) {
             const parts = list.filter(x => x[1] > 0).map(x => `${x[1]} ${x[0]}`);
@@ -4606,9 +4656,9 @@
             try {
                 if (!isAdmin() || !window.electronAPI || typeof window.electronAPI.saveBackupToDocuments !== 'function') return;
                 const k = 'AS_YAPI_LAST_DAILY_BACKUP';
-                if (localStorage.getItem(k) === todayStr()) return;
+                if (ASY_LS.getItem(k) === todayStr()) return;
                 downloadAllCompaniesBackupJSON(true);
-                localStorage.setItem(k, todayStr());
+                ASY_LS.setItem(k, todayStr());
             } catch (e) {}
         }
 
@@ -6203,10 +6253,9 @@
         }
 
         function leaveExitScreen() {
-            document.body.classList.remove('app-exited');
-            const el = document.getElementById('exitScreen');
-            if (el) el.remove();
-            initLoginModal();
+            // Program baştan, tamamen kapatılıp açılmış gibi yüklenir (telefonda en güvenilir yol)
+            try { showExitScreen('Program açılıyor'); } catch (e) {}
+            Promise.race([idbFlush(), new Promise(r => setTimeout(r, 2000))]).finally(() => location.reload());
         }
 
         function positionComboList(id) {
@@ -6332,17 +6381,17 @@
 
         function _cloudCfgKeyFor(sKey) { return (sKey === DEFAULT_STORAGE_KEY) ? CLOUD_CFG_KEY : (CLOUD_CFG_KEY + '_' + sKey); }
 
-        function _rawCloudCfg(sKey) { try { return JSON.parse(localStorage.getItem(_cloudCfgKeyFor(sKey)) || 'null'); } catch (e) { return null; } }
+        function _rawCloudCfg(sKey) { try { return JSON.parse(ASY_LS.getItem(_cloudCfgKeyFor(sKey)) || 'null'); } catch (e) { return null; } }
 
         function setPendingPushFlag(sKey, on) {
             try {
                 const k = 'AS_YAPI_PENDING_PUSH_' + (sKey || STORAGE_KEY);
-                if (on) localStorage.setItem(k, String(Date.now())); else localStorage.removeItem(k);
+                if (on) ASY_LS.setItem(k, String(Date.now())); else ASY_LS.removeItem(k);
             } catch (e) {}
         }
 
         function hasPendingPushFlag(sKey) {
-            try { return Boolean(localStorage.getItem('AS_YAPI_PENDING_PUSH_' + (sKey || STORAGE_KEY))); } catch (e) { return false; }
+            try { return Boolean(ASY_LS.getItem('AS_YAPI_PENDING_PUSH_' + (sKey || STORAGE_KEY))); } catch (e) { return false; }
         }
 
         async function flushCloudNow(timeoutMs = 6000) {
@@ -6385,15 +6434,15 @@
                     teklif: currentModule === 'teklif' ? { h: teklifHeaderState, items: draftTeklifItems, editing: editingTeklifId } : null,
                     stok: currentModule === 'stok' ? { h: stokFisHeaderState, rows: stokFisRows, tip: stokFisTipState } : null
                 };
-                localStorage.setItem(draftKey(), JSON.stringify(draft));
+                ASY_LS.setItem(draftKey(), JSON.stringify(draft));
             } catch (e) {}
         }
 
-        function clearFormDraft() { try { localStorage.removeItem(draftKey()); } catch (e) {} _formDirty = false; }
+        function clearFormDraft() { try { ASY_LS.removeItem(draftKey()); } catch (e) {} _formDirty = false; }
 
         function restoreFormDraft() {
             let d = null;
-            try { d = JSON.parse(localStorage.getItem(draftKey()) || 'null'); } catch (e) {}
+            try { d = JSON.parse(ASY_LS.getItem(draftKey()) || 'null'); } catch (e) {}
             if (!d || !d.mod || Date.now() - d.t > 3 * 864e5) { clearFormDraft(); return; }
             if (!hasPermission(d.mod)) { clearFormDraft(); return; }
             showConfirmModal('Yarım Kalan İşlem Bulundu',
@@ -6429,7 +6478,7 @@
             if (noBtn) noBtn.onclick = function() { clearFormDraft(); closeConfirmModal(); };
         }
 
-        function clearFormDraftOnly() { try { localStorage.removeItem(draftKey()); } catch (e) {} }
+        function clearFormDraftOnly() { try { ASY_LS.removeItem(draftKey()); } catch (e) {} }
 
         function onAppHidden() {
             saveFormDraft();
@@ -6609,7 +6658,7 @@
             if (!pure.length || pure.length === reg.list.length) return false;
             pure.forEach(c => {
                 const p = _rawCloudCfg(c.storageKey);
-                if (p && p.enabled) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(p)); } catch (e) {} }
+                if (p && p.enabled) { p.enabled = false; try { ASY_LS.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(p)); } catch (e) {} }
                 const uidv = companyUidOf(c.storageKey);
                 if (uidv) addIgnoredUid(uidv);
             });
@@ -6625,16 +6674,16 @@
                     if (!p || !p.enabled) return;
                     let d = null; try { d = JSON.parse(storageGet(c.storageKey) || 'null'); } catch (e) {}
                     if (!d || d._awaitingCloud || isPureDemoDb(d)) return;
-                    if (findDemoRecords(d).length) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(p)); } catch (e) {} }
+                    if (findDemoRecords(d).length) { p.enabled = false; try { ASY_LS.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(p)); } catch (e) {} }
                 });
             } catch (e) {}
         }
 
-        function getIgnoredUids() { try { return JSON.parse(localStorage.getItem(IGNORED_UIDS_KEY) || '[]'); } catch (e) { return []; } }
+        function getIgnoredUids() { try { return JSON.parse(ASY_LS.getItem(IGNORED_UIDS_KEY) || '[]'); } catch (e) { return []; } }
 
-        function addIgnoredUid(u) { if (!u) return; const a = getIgnoredUids(); if (!a.includes(u)) { a.push(u); try { localStorage.setItem(IGNORED_UIDS_KEY, JSON.stringify(a.slice(-50))); } catch (e) {} } }
+        function addIgnoredUid(u) { if (!u) return; const a = getIgnoredUids(); if (!a.includes(u)) { a.push(u); try { ASY_LS.setItem(IGNORED_UIDS_KEY, JSON.stringify(a.slice(-50))); } catch (e) {} } }
 
-        function removeIgnoredUid(u) { try { localStorage.setItem(IGNORED_UIDS_KEY, JSON.stringify(getIgnoredUids().filter(x => x !== u))); } catch (e) {} }
+        function removeIgnoredUid(u) { try { ASY_LS.setItem(IGNORED_UIDS_KEY, JSON.stringify(getIgnoredUids().filter(x => x !== u))); } catch (e) {} }
 
         function _metaEntryOk(mc) { return mc && mc.cmpUid && mc.syncKey && isStrongSyncKey(mc.syncKey); }
 
@@ -6745,7 +6794,7 @@
         }
 
         function _continueRestore(parsed, fileName) {
-            const pauseCloud = (sKey) => { const p = _rawCloudCfg(sKey); if (p && p.enabled) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(sKey), JSON.stringify(p)); } catch (e) {} return true; } return false; };
+            const pauseCloud = (sKey) => { const p = _rawCloudCfg(sKey); if (p && p.enabled) { p.enabled = false; try { ASY_LS.setItem(_cloudCfgKeyFor(sKey), JSON.stringify(p)); } catch (e) {} return true; } return false; };
             const note = '<br><br>Güvenlik için bu şirketlerin bulut eşitlemesi <strong>duraklatılır</strong>. Yüklenen veriyi kontrol ettikten sonra Ayarlar → Bulut ekranında <strong>"⬆️ Bu Cihazdakini Esas Al"</strong> ile buluttaki kopyayı bu yedekle değiştirebilirsiniz.';
             if (parsed && parsed._multiCompanyBackup === true && Array.isArray(parsed.companies) && parsed.registry && Array.isArray(parsed.registry.list)) {
                 showConfirmModal('Çoklu Şirket Yedeği Geri Yükleme Onayı',
@@ -6804,8 +6853,8 @@
                 function() {
                     try {
                         const keys = [];
-                        for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('AS_YAPI')) keys.push(k); }
-                        keys.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+                        for (let i = 0; i < ASY_LS.length; i++) { const k = ASY_LS.key(i); if (k && k.startsWith('AS_YAPI')) keys.push(k); }
+                        keys.forEach(k => { try { ASY_LS.removeItem(k); } catch (e) {} });
                         try { for (const k in memoryFallback) delete memoryFallback[k]; } catch (e) {}
                     } catch (e) {}
                     const done = () => setTimeout(() => location.reload(), 200);
@@ -6865,6 +6914,7 @@
         }
 
         function idbPut(k, v) {
+            if (window.__asyIdbPut) return window.__asyIdbPut(k, v);
             const q = _idbQ();
             const had = q.pend.has(k);
             q.pend.set(k, v);
@@ -6878,7 +6928,7 @@
 
         function storageRemove(k) {
             if (_isBigKey(k)) { window.__ASY_IDB.delete(k); idbDelete(k); }
-            try { localStorage.removeItem(k); } catch (e) {}
+            try { ASY_LS.removeItem(k); } catch (e) {}
             try { delete memoryFallback[k]; } catch (e) {}
         }
 
@@ -6894,12 +6944,12 @@
             const mk = 'AS_YAPI_IMGREF_' + cfg.syncKey;
             if (!window.__ASY_IMGC) window.__ASY_IMGC = new Map();
             window.__ASY_IMGC.set(ref, { bg, logo });
-            try { if (localStorage.getItem(mk) === ref) return; } catch (e) {}
+            try { if (ASY_LS.getItem(mk) === ref) return; } catch (e) {}
             const ic = _imgCfg(cfg);
             const env = await encryptJson({ bg, logo, ref }, cfg.encPass, ic.syncKey);
             const res = await fetch(buildCloudEndpoint(ic), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(env) });
             if (!res.ok) throw new Error('Görsel gönderilemedi (HTTP ' + res.status + ')');
-            try { localStorage.setItem(mk, ref); } catch (e) {}
+            try { ASY_LS.setItem(mk, ref); } catch (e) {}
         }
 
         async function _rehydrateImages(data, cfg) {
@@ -7056,7 +7106,7 @@
                 reg.list = reg.list.filter(c => {
                     if (c === entry) return true;
                     const same = (rUid && companyUidOf(c.storageKey) === rUid) || (String((_rawCloudCfg(c.storageKey) || {}).syncKey || '').toUpperCase() === syncKey.toUpperCase());
-                    if (same) { const p = _rawCloudCfg(c.storageKey); if (p) { p.enabled = false; try { localStorage.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(p)); } catch (e) {} } }
+                    if (same) { const p = _rawCloudCfg(c.storageKey); if (p) { p.enabled = false; try { ASY_LS.setItem(_cloudCfgKeyFor(c.storageKey), JSON.stringify(p)); } catch (e) {} } }
                     return !same;
                 });
                 reg.activeId = entry.id;
@@ -7103,8 +7153,8 @@
             if (u) addIgnoredUid(u);
             reg.list = reg.list.filter(c => c.id !== cmpId);
             storageRemove(target.storageKey);
-            try { localStorage.removeItem(_cloudCfgKeyFor(target.storageKey)); } catch (e) {}
-            try { localStorage.removeItem(THEME_STORAGE_KEY + '_' + target.storageKey); } catch (e) {}
+            try { ASY_LS.removeItem(_cloudCfgKeyFor(target.storageKey)); } catch (e) {}
+            try { ASY_LS.removeItem(THEME_STORAGE_KEY + '_' + target.storageKey); } catch (e) {}
             try { delete memoryFallback[target.storageKey]; } catch (e) {}
             const wasActive = (reg.activeId === cmpId);
             if (wasActive) { reg.activeId = reg.list[0].id; STORAGE_KEY = reg.list[0].storageKey; }
@@ -12110,7 +12160,7 @@ function editPersonelModal(prsId) {
                             ${cfg.dbUrl ? `<button type="button" class="win-btn" onclick="forceMasterPush()" title="Buluttaki kopyayı bu cihazdaki veriyle tamamen değiştirir">⬆️ Bu Cihazdakini Esas Al (Buluta Üzerine Yaz)</button>` : ''}
                             <button type="button" class="win-btn win-btn-amber" onclick="showConfirmModal('Buluttan Tam İndirme', 'Bu cihazdaki veriler buluttaki verilerle TAMAMEN değiştirilecek (birleştirme yapılmaz). Emin misiniz?', function(){ pullFromCloud(false, true); })">⬇️ Buluttakini Cihaza İndir (Üzerine Yaz)</button>
                         </div>
-                        ${(() => { let lg = []; try { lg = JSON.parse(localStorage.getItem('AS_YAPI_SYNC_LOG') || '[]'); } catch (e) {} let used = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); used += k.length + (localStorage.getItem(k) || '').length; } } catch (e) {}
+                        ${(() => { let lg = []; try { lg = JSON.parse(ASY_LS.getItem('AS_YAPI_SYNC_LOG') || '[]'); } catch (e) {} let used = 0; try { for (let i = 0; i < ASY_LS.length; i++) { const k = ASY_LS.key(i); used += k.length + (ASY_LS.getItem(k) || '').length; } } catch (e) {}
                             return `<details style="margin-top:10px; font-size:11px; color:#334155;"><summary style="cursor:pointer; font-weight:700;">🔎 Depolama ve Eşitleme Durumu</summary>
                             <div style="margin-top:6px; line-height:1.6;">Depolama: <strong>${window.__ASY_IDB_OK ? '✅ Geniş alan (IndexedDB)' : '⚠️ Sınırlı alan (yaklaşık 5 MB)'}</strong> · Küçük ayarlar alanı: ${Math.round(used / 1024)} KB · Bu şirketin kayıt anahtarı: ${escHtml(STORAGE_KEY.slice(-10))}</div>
                             ${lg.length ? `<div style="margin-top:4px;"><strong>Eşitlemenin kapandığı son durumlar:</strong></div>` + lg.slice(-6).reverse().map(x => `<div style="font-family:Consolas,monospace; font-size:10.5px; background:#f1f5f9; padding:3px 6px; border-radius:6px; margin-top:3px; word-break:break-all;">${escHtml(x.t)} · ${escHtml(String(x.k).slice(-10))} · ${escHtml(x.op)} · ${escHtml(x.s)}</div>`).join('') : '<div>Eşitleme kendiliğinden hiç kapanmadı.</div>'}
@@ -14460,7 +14510,7 @@ function editPersonelModal(prsId) {
             try {
                 const reg = getCompanyRegistry();
                 for (const c of reg.list) {
-                    const raw = localStorage.getItem(c.storageKey);
+                    const raw = ASY_LS.getItem(c.storageKey);
                     if (!raw || raw.length < 400000) continue;
                     const parsed = JSON.parse(raw);
                     let changed = false;
