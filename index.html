@@ -1402,6 +1402,17 @@
 @media (max-width: 950px) and (max-height: 520px) {
     #workspace::after { content: ''; display: block; height: calc(64px + env(safe-area-inset-bottom)); }
 }
+        /* v7: akıllı seçim kutusu */
+        .combo-has-edit .combo-input { padding-right: 52px !important; }
+        .combo-edit { position: absolute; right: 26px; top: 1px; bottom: 1px; width: 24px; border: none; background: transparent; cursor: pointer; font-size: 12px; padding: 0; opacity: .75; }
+        .combo-edit:hover { opacity: 1; background: #e2e8f0; }
+        .combo-pending .combo-input { border-color: #16a34a !important; background: #f0fdf4 !important; }
+        .combo-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .combo-meta { color: #64748b; font-size: 10.5px; white-space: nowrap; flex-shrink: 0; }
+        .combo-item.highlighted .combo-meta, .combo-item:hover .combo-meta { color: #dbeafe; }
+        .combo-special { background: #f0fdf4; color: #166534; font-weight: 600; justify-content: flex-start; }
+        .combo-newbar { align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; color: #166534; font-weight: 700; }
+        .combo-newbar select { width: auto !important; padding: 1px 4px !important; font-size: 11px; }
     </style>
     <script>
         try { if (window.name && window.name.startsWith('ASYAPI:')) window.name = ''; } catch (e) {}
@@ -1791,7 +1802,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.6</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.7</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -2678,40 +2689,44 @@
         }
 
         window._comboRegistry = {};
-        function buildSmartCombo(id, items, selectedVal, placeholder, onSelectJs) {
-            window._comboRegistry[id] = { items, selectedVal, onSelectJs };
-            const found = items.find(x => String(x.value) === String(selectedVal));
-            const displayVal = found ? found.label : '';
+        function buildSmartCombo(id, items, selectedVal, placeholder, onSelectJs, opts) {
+            opts = opts || {};
+            const reg = { items, selectedVal, onSelectJs, opts, typed: '', comp: null, view: [], hl: -1, dirty: false, rejected: false };
+            window._comboRegistry[id] = reg;
+            const sv = String(selectedVal ?? '');
+            let displayVal = '';
+            const isPending = sv.startsWith('__NEW__:');
+            if (opts.free) displayVal = sv;
+            else if (isPending) displayVal = sv.slice(8);
+            else { const found = items.find(x => String(x.value) === sv); displayVal = found ? (found.display || found.label) : ''; }
+            const editBtn = opts.editStok ? `<button type="button" class="combo-edit" tabindex="-1" title="Seçili stok kartını düzenle" onmousedown="event.preventDefault()" onclick="editStokFromCombo('${id}')">✏️</button>` : '';
             return `
-                <div class="combo-wrap" id="cwrap_${id}">
-                    <input type="hidden" id="${id}" value="${escHtml(selectedVal)}">
-                    <input type="text" id="cinput_${id}" class="win-input combo-input"
-                        value="${escHtml(displayVal)}"
-                        placeholder="${escHtml(placeholder)}"
-                        autocomplete="off"
-                        onfocus="openSmartCombo('${id}', true)"
-                        oninput="filterSmartCombo('${id}', this.value)"
-                        onkeydown="handleSmartComboKey(event, '${id}')">
-                    <button type="button" class="combo-arrow" tabindex="-1" onclick="toggleSmartCombo(event, '${id}')">▼</button>
-                    <div class="combo-list" id="clist_${id}"></div>
-                </div>
-            `;
+                        <div class="combo-wrap ${opts.editStok ? 'combo-has-edit' : ''} ${isPending ? 'combo-pending' : ''}" id="cwrap_${id}">
+                            <input type="hidden" id="${id}" value="${escHtml(sv)}">
+                            <input type="text" id="cinput_${id}" class="win-input combo-input"
+                                value="${escHtml(displayVal)}"
+                                placeholder="${escHtml(placeholder)}"
+                                autocomplete="off" spellcheck="false"
+                                title="${isPending ? 'Yeni stok kartı: kaydedince oluşturulacak' : ''}"
+                                onfocus="openSmartCombo('${id}', true)"
+                                onmouseup="smartComboMouseUp(event, '${id}')"
+                                oninput="smartComboInput(event, '${id}')"
+                                onblur="smartComboBlur('${id}')"
+                                onkeydown="handleSmartComboKey(event, '${id}')">
+                            ${editBtn}
+                            <button type="button" class="combo-arrow" tabindex="-1" onmousedown="event.preventDefault()" onclick="toggleSmartCombo(event, '${id}')">▼</button>
+                            <div class="combo-list" id="clist_${id}" onmousedown="event.preventDefault()"></div>
+                        </div>
+                    `;
         }
 
         function renderSmartComboOptions(id, filterText) {
             const reg = window._comboRegistry[id];
             const listEl = document.getElementById('clist_' + id);
             if (!reg || !listEl) return;
-            const filtered = reg.items.filter(it => matchesKeyword(filterText, it.label, it.searchExtra || ''));
-            if (!filtered.length) {
-                listEl.innerHTML = `<div class="combo-empty">Eşleşen kayıt bulunamadı...</div>`;
-                return;
-            }
-            listEl.innerHTML = filtered.map((it, idx) => `
-                <div class="combo-item ${idx === 0 ? 'highlighted' : ''}" data-val="${escHtml(it.value)}" onmousedown="selectSmartCombo('${id}', '${jsq(it.value)}')">
-                    ${escHtml(it.label)}
-                </div>
-            `).join('');
+            if (filterText !== undefined && filterText !== null) reg.typed = filterText;
+            _comboBuildView(id);
+            _comboPaint(id);
         }
 
         function openSmartCombo(id, showAllFirst = false) {
@@ -2720,13 +2735,20 @@
             });
             const inp = document.getElementById('cinput_' + id);
             const listEl = document.getElementById('clist_' + id);
-            if (!inp || !listEl) return;
+            const reg = window._comboRegistry[id];
+            if (!inp || !listEl || !reg) return;
+            reg.comp = null;
             if (showAllFirst) {
-                inp.select();
-                renderSmartComboOptions(id, '');
+                try { inp.select(); } catch (e) {}
+                reg._focusAt = Date.now();
+                reg.dirty = false;
+                reg.rejected = false;
+                reg.typed = '';
             } else {
-                renderSmartComboOptions(id, inp.value);
+                reg.typed = inp.value;
             }
+            _comboBuildView(id);
+            _comboPaint(id);
             positionComboList(id);
             listEl.classList.add('open');
         }
@@ -2738,75 +2760,63 @@
             if (listEl.classList.contains('open')) {
                 listEl.classList.remove('open');
             } else {
-                document.getElementById('cinput_' + id)?.focus();
-                openSmartCombo(id, true);
+                const inp = document.getElementById('cinput_' + id);
+                if (inp && document.activeElement !== inp) inp.focus();
+                else openSmartCombo(id, true);
             }
         }
 
-        function filterSmartCombo(id, text) {
-            const listEl = document.getElementById('clist_' + id);
-            if (listEl) listEl.classList.add('open');
-            renderSmartComboOptions(id, text);
-            const reg = window._comboRegistry[id];
-            if (reg) {
-                const filtered = reg.items.filter(it => matchesKeyword(text, it.label, it.searchExtra || ''));
-                if (filtered.length > 0) {
-                    const hiddenEl = document.getElementById(id);
-                    if (hiddenEl) hiddenEl.value = filtered[0].value;
-                }
-            }
-        }
+        function filterSmartCombo(id, text) { smartComboInput({ inputType: 'insertText' }, id); }
 
         function selectSmartCombo(id, val) {
             const reg = window._comboRegistry[id];
             if (!reg) return;
             reg.selectedVal = val;
+            reg.dirty = false; reg.comp = null; reg.rejected = false;
             const hiddenEl = document.getElementById(id);
             const inpEl = document.getElementById('cinput_' + id);
             const listEl = document.getElementById('clist_' + id);
+            const wrap = document.getElementById('cwrap_' + id);
             const found = reg.items.find(x => String(x.value) === String(val));
             if (hiddenEl) hiddenEl.value = val;
-            if (inpEl) inpEl.value = found ? found.label : '';
+            if (inpEl) { inpEl.value = found ? (found.display || found.label) : ''; inpEl.title = ''; }
             if (listEl) listEl.classList.remove('open');
-            if (reg.onSelectJs) {
-                try {
-                    const fn = new Function('value', reg.onSelectJs);
-                    fn(val);
-                } catch (e) {}
-            }
+            if (wrap) wrap.classList.remove('combo-pending');
+            _comboCallSelect(reg, val);
         }
 
         function handleSmartComboKey(ev, id) {
             const listEl = document.getElementById('clist_' + id);
-            if (!listEl) return;
-            const items = Array.from(listEl.querySelectorAll('.combo-item'));
+            const reg = window._comboRegistry[id];
+            if (!listEl || !reg) return;
+            const open = listEl.classList.contains('open');
             if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
                 ev.preventDefault();
-                if (!listEl.classList.contains('open')) {
-                    openSmartCombo(id, false);
-                    return;
+                if (!open) { openSmartCombo(id, false); return; }
+                if (!reg.view.length) return;
+                // Ok tuşuyla gezinince kutu içi tamamlama kaldırılır, seçim listeden yapılır
+                if (reg.comp) {
+                    const inp = document.getElementById('cinput_' + id);
+                    if (inp && inp.selectionStart !== inp.selectionEnd) inp.value = inp.value.slice(0, inp.selectionStart);
+                    reg.comp = null;
                 }
-                if (!items.length) return;
-                let curIdx = items.findIndex(el => el.classList.contains('highlighted'));
-                items.forEach(el => el.classList.remove('highlighted'));
-                if (ev.key === 'ArrowDown') curIdx = (curIdx + 1) % items.length;
-                else curIdx = (curIdx - 1 + items.length) % items.length;
-                items[curIdx].classList.add('highlighted');
-                items[curIdx].scrollIntoView({ block: 'nearest' });
+                reg.dirty = true;
+                let i = reg.hl;
+                if (ev.key === 'ArrowDown') i = (i + 1) % reg.view.length;
+                else i = (i - 1 + reg.view.length) % reg.view.length;
+                reg.hl = i;
+                _comboPaint(id);
             } else if (ev.key === 'Enter') {
-                if (listEl.classList.contains('open') && items.length) {
+                if (open && (reg.dirty || reg.hl >= 0)) {
                     ev.preventDefault();
-                    const hl = items.find(el => el.classList.contains('highlighted')) || items[0];
-                    selectSmartCombo(id, hl.getAttribute('data-val'));
+                    if (!reg.dirty && reg.hl >= 0) { _comboCommit(id, reg.view[reg.hl]); return; }
+                    _comboFinish(id);
                 }
             } else if (ev.key === 'Tab') {
-                if (listEl.classList.contains('open') && items.length) {
-                    const hl = items.find(el => el.classList.contains('highlighted')) || items[0];
-                    selectSmartCombo(id, hl.getAttribute('data-val'));
-                } else {
-                    listEl.classList.remove('open');
-                }
+                _comboFinish(id);
             } else if (ev.key === 'Escape') {
+                if (open) { ev.preventDefault(); ev.stopPropagation(); }
+                _comboRevert(id);
                 listEl.classList.remove('open');
             }
         }
@@ -3286,7 +3296,9 @@
 
         function openEditModal(title, bodyHtml, onSave) {
             document.getElementById('editModalTitle').textContent = _decodeEnt(title);
-            document.getElementById('editModalBody').innerHTML = bodyHtml;
+            const body = document.getElementById('editModalBody');
+            body.innerHTML = bodyHtml;
+            try { upgradeSelectsToCombo(body); } catch (e) {}
             document.getElementById('editModalSaveBtn').onclick = onSave;
             const _em = document.getElementById('editModal');
             const _lm = document.getElementById('loginModal');
@@ -3301,6 +3313,103 @@
                 lockScreen();
             }
         }
+
+        // ================= v7: Excel tarzı akıllı seçim kutusu, yazarken yeni stok kartı, PDF yazı katmanı =================
+        const _CN_MAP = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u', 'é': 'e' };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        // ---------- Düz açılır listeleri klavyeyle aranabilir kutuya çevir ----------
+        const _COMBO_UPGRADE_RE = /^(ftKasaId|sfIadeKasaId|tksKasa_.+|vdKasa_.+|edKhKasa|edKhCari|edKhProje|edShCari|edShProje)$/;
+
+
+
+
+        // ---------- Stok kutusu öğeleri ----------
+
+
+
+
+
+
+
+
+
+        // Fiş / fatura kaydedilirken yazılan yeni ürünleri stok kartı olarak oluşturur
+
+
+        // ---------- Stok fişi satırı ----------
+
+
+        // ---------- Fatura kalemi: sayfayı yenilemeden doldur ----------
+
+
+        // ---------- Teklif satırı: yazarken stok kartlarından öneri ----------
+
+
+
+        // ---------- Satırdaki ✏️ ile stok kartını düzenleme ----------
+
+
+
+
+        // ---------- PDF: görüntünün üstüne seçilebilir / aranabilir görünmez yazı katmanı ----------
+
+
+        const __PDF_CP1254 = (() => {
+            const map = {};
+            for (let i = 32; i < 127; i++) map[String.fromCharCode(i)] = i;
+            const hi = { 0x80: '€', 0x81: '₺', 0x82: '‚', 0x83: 'ƒ', 0x84: '„', 0x85: '…', 0x86: '†', 0x87: '‡', 0x88: 'ˆ', 0x89: '‰', 0x8A: 'Š', 0x8B: '‹', 0x8C: 'Œ', 0x91: '‘', 0x92: '’', 0x93: '“', 0x94: '”', 0x95: '•', 0x96: '–', 0x97: '—', 0x98: '˜', 0x99: '™', 0x9A: 'š', 0x9B: '›', 0x9C: 'œ', 0x9F: 'Ÿ' };
+            Object.keys(hi).forEach(k => { map[hi[k]] = Number(k); });
+            for (let i = 0xA0; i <= 0xFF; i++) map[String.fromCharCode(i)] = i;
+            delete map['\u00D0']; delete map['\u00DD']; delete map['\u00DE']; delete map['\u00F0']; delete map['\u00FD']; delete map['\u00FE'];
+            map['Ğ'] = 0xD0; map['İ'] = 0xDD; map['Ş'] = 0xDE; map['ğ'] = 0xF0; map['ı'] = 0xFD; map['ş'] = 0xFE;
+            map['\u00A0'] = 32;
+            const rev = {};
+            Object.keys(map).forEach(ch => { if (rev[map[ch]] === undefined) rev[map[ch]] = ch; });
+            rev[32] = ' ';
+            return { map, rev };
+        })();
 
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
@@ -3876,7 +3985,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.6';
+        const APP_VERSION = '2027.4.7';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -5353,40 +5462,51 @@
         }
 
         function _continueRestore(parsed, fileName) {
+            const pauseCloud = (sKey) => { const p = _rawCloudCfg(sKey); if (p && p.enabled) { p.enabled = false; try { ASY_LS.setItem(_cloudCfgKeyFor(sKey), JSON.stringify(p)); } catch (e) {} return true; } return false; };
+            const note = '<br><br>Güvenlik için bu şirketlerin bulut eşitlemesi <strong>duraklatılır</strong>. Yüklenen veriyi kontrol ettikten sonra Ayarlar → Bulut ekranında <strong>"⬆️ Bu Cihazdakini Esas Al"</strong> ile buluttaki kopyayı bu yedekle değiştirebilirsiniz.';
             if (parsed && parsed._multiCompanyBackup === true && Array.isArray(parsed.companies) && parsed.registry && Array.isArray(parsed.registry.list)) {
                 showConfirmModal('Çoklu Şirket Yedeği Geri Yükleme Onayı',
-                    `"${escHtml(fileName)}" dosyasındaki ${parsed.companies.length} şirket ve ayarları geri yüklenecektir. Mevcut veriler bu yedekle değiştirilir. Onaylıyor musunuz?`,
+                    `"${escHtml(fileName)}" dosyasındaki ${parsed.companies.length} şirket geri yüklenecektir. Mevcut veriler bu yedekle değiştirilir.${note}`,
                     function() {
+                        let paused = 0;
                         parsed.companies.forEach(item => {
-                            if (item.meta && item.meta.storageKey && item.data) storageSet(item.meta.storageKey, JSON.stringify(normalizeDb(item.data)));
+                            if (item.meta && item.meta.storageKey && item.data) {
+                                const d = normalizeDb(item.data); d._isDefaultSample = false; delete d._awaitingCloud;
+                                storageSet(item.meta.storageKey, JSON.stringify(d));
+                                if (pauseCloud(item.meta.storageKey)) paused++;
+                            }
                         });
                         saveCompanyRegistry(parsed.registry);
                         const active = parsed.registry.list.find(c => c.id === parsed.registry.activeId) || parsed.registry.list[0];
                         if (active) STORAGE_KEY = active.storageKey;
-                        const restored = loadDB();
+                        db = loadDB();
                         takeSyncSnapshot();
-                        db = restored;
-                        saveDB({ silentLog: true });
                         addAuditLog('Yedekten Geri Yükleme', `${parsed.companies.length} şirketlik yedek yüklendi (${fileName}).`);
                         saveDB({ silentLog: true });
                         runSecurityMigrations();
                         applyFreshDbToUi(false);
-                        showToast(`✅ ${parsed.companies.length} şirket başarıyla geri yüklendi!`);
+                        updateCloudBadge();
+                        showToast(`✅ ${parsed.companies.length} şirket geri yüklendi.${paused ? ' Bulut eşitlemesi duraklatıldı.' : ''}`);
                     });
                 return;
             }
             if (!parsed || !parsed.sirket || !Array.isArray(parsed.cariler)) return showToast('❌ Geçersiz yedek dosyası formatı!', true);
             showConfirmModal('Yedekten Geri Yükleme Onayı',
-                `"${escHtml(fileName)}" yedek dosyasındaki veriler mevcut şirketin üzerine yazılacaktır. Onaylıyor musunuz?`,
+                `"${escHtml(fileName)}" yedek dosyasındaki veriler mevcut şirketin üzerine yazılacaktır.${note}`,
                 function() {
+                    const paused = pauseCloud(STORAGE_KEY);
+                    const keepUid = db._cmpUid;
                     db = normalizeDb(parsed);
                     db._isDefaultSample = false;
-                    saveDB({ silentLog: true });
+                    delete db._awaitingCloud;
+                    if (!db._cmpUid && keepUid) db._cmpUid = keepUid;
+                    takeSyncSnapshot();
                     addAuditLog('Yedekten Geri Yükleme', `Tek şirket yedeği yüklendi (${fileName}).`);
                     saveDB({ silentLog: true });
                     runSecurityMigrations();
                     applyFreshDbToUi(false);
-                    showToast('✅ Yedek dosyası başarıyla geri yüklendi!');
+                    updateCloudBadge();
+                    showToast('✅ Yedek geri yüklendi.' + (paused ? ' Bulut eşitlemesi duraklatıldı.' : ''));
                 });
         }
 
@@ -5464,7 +5584,12 @@
 
         function faturaRerender() { syncFaturaDraftFromDom(); openModule('fatura', currentSubTab || 'satis'); }
 
-        function addFaturaKalem() { syncFaturaDraftFromDom(); faturaDraft.kalemler.push(newFaturaKalem()); openModule('fatura', currentSubTab || 'satis'); }
+        function addFaturaKalem() {
+            syncFaturaDraftFromDom();
+            faturaDraft.kalemler.push(newFaturaKalem());
+            openModule('fatura', currentSubTab || 'satis');
+            focusRowByInputId('fkMiktar_' + (faturaDraft.kalemler.length - 1));
+        }
 
         function removeFaturaKalem(idx) {
             syncFaturaDraftFromDom();
@@ -5475,18 +5600,40 @@
 
         function onFaturaKalemStok(idx, stokId) {
             syncFaturaDraftFromDom();
-            const k = faturaDraft.kalemler[idx];
+            const k = faturaDraft && faturaDraft.kalemler[idx];
             if (!k) return;
-            k.stokId = stokId;
-            const s = db.stoklar.find(x => x.id === stokId);
-            if (s) {
-                k.ad = s.ad;
-                k.birim = s.birim || 'Adet';
-                const satisTipi = faturaDraft.tip === 'SATIS' || faturaDraft.tip === 'SATIS_IADE';
-                k.fiyat = Number(satisTipi ? s.satisFiyat : s.alisFiyat) || 0;
-                if (s.kdvOrani !== undefined) k.kdv = Number(s.kdvOrani) || 0;
+            const g = id => document.getElementById(id);
+            const sv = String(stokId || '');
+            let focusId = 'fkMiktar_' + idx;
+            if (sv.startsWith('__TXT__:')) {
+                k.stokId = '';
+                k.ad = sv.slice(8);
+                focusId = 'fkBirim_' + idx;
+            } else if (sv.startsWith('__NEW__:')) {
+                k.stokId = sv;
+                k.ad = sv.slice(8);
+                focusId = 'fkBirim_' + idx;
+            } else {
+                k.stokId = sv;
+                const s = db.stoklar.find(x => x.id === sv);
+                if (s) {
+                    k.ad = s.ad;
+                    k.birim = s.birim || 'Adet';
+                    const satisTipi = faturaDraft.tip === 'SATIS' || faturaDraft.tip === 'SATIS_IADE';
+                    k.fiyat = Number(satisTipi ? s.satisFiyat : s.alisFiyat) || 0;
+                    if (s.kdvOrani !== undefined) k.kdv = Number(s.kdvOrani) || 0;
+                }
             }
-            openModule('fatura', currentSubTab || 'satis');
+            if (g('fkAd_' + idx)) g('fkAd_' + idx).value = k.ad || '';
+            const bSel = g('fkBirim_' + idx);
+            if (bSel) {
+                if (k.birim && !Array.from(bSel.options).some(o => o.value === k.birim)) bSel.insertAdjacentHTML('afterbegin', `<option value="${escHtml(k.birim)}">${escHtml(k.birim)}</option>`);
+                bSel.value = k.birim || 'Adet';
+            }
+            if (g('fkFiyat_' + idx)) g('fkFiyat_' + idx).value = Number(k.fiyat) || 0;
+            if (g('fkKdv_' + idx)) g('fkKdv_' + idx).value = Number(k.kdv) || 0;
+            updateFaturaTotalsLive();
+            setTimeout(() => { const f = g(focusId); if (f && document.activeElement && document.activeElement.id !== focusId) { const a = document.activeElement; if (!a || a === document.body || /^(fkAd_|fkBirim_|fkMiktar_)/.test(a.id || '')) { f.focus(); try { f.select && f.select(); } catch (e) {} } } }, 0);
         }
 
         function updateFaturaTotalsLive() {
@@ -5541,7 +5688,8 @@
                 const t = calcFaturaTotals(d.kalemler, d.tevkifat);
                 const cariItems = [{ value: '', label: '-- Cari Seçiniz --', searchExtra: '' }, ...db.cariler.map(c => ({ value: c.id, label: `${c.id} - ${c.unvan}`, searchExtra: `${c.yetkili || ''} ${c.vergiNo || ''}` }))];
                 const projeItems = [{ value: '', label: '-- Proje / Şantiye Yok --', searchExtra: '' }, ...db.projeler.map(p => ({ value: p.id, label: `${p.kod} - ${p.ad}`, searchExtra: p.konum || '' }))];
-                const stokItems = [{ value: '', label: '✍️ Hizmet / Serbest Kalem (Stoksuz)', searchExtra: 'hizmet serbest' }, ...db.stoklar.filter(s => s.durum !== 'Pasif').map(s => ({ value: s.id, label: `${s.ad} (Stok: ${s.miktar} ${s.birim})`, searchExtra: `${s.barkod} ${s.id}` }))];
+                const stokItems = [{ value: '', label: '✍️ Hizmet / Serbest Kalem (Stoksuz)', searchExtra: 'hizmet serbest' }, ...stokComboItemsFor(null)];
+                const _canNewStok = canQuickCreateStok();
                 const tlKasalar = getAllowedKasalar().filter(k => (k.doviz || 'TL') === 'TL');
                 const kasaOpts = tlKasalar.map(k => `<option value="${escHtml(k.id)}" ${d.kasaId === k.id ? 'selected' : ''}>${escHtml(k.id)} - ${escHtml(k.ad)}</option>`).join('');
                 const isSatisTarafi = d.tip === 'SATIS' || d.tip === 'ALIS_IADE';
@@ -5549,7 +5697,7 @@
                 const rows = d.kalemler.map((k, i) => `
                     <tr>
                         <td class="text-center font-bold">${i + 1}</td>
-                        <td style="min-width:200px;">${buildSmartCombo('fkStok_' + i, stokItems, k.stokId, 'Stok ara veya hizmet...', `onFaturaKalemStok(${i}, value);`)}</td>
+                        <td style="min-width:200px;">${buildSmartCombo('fkStok_' + i, stokItems, k.stokId, 'Ürün adı yazın...', `onFaturaKalemStok(${i}, value);`, { allowNew: _canNewStok, hizmet: true, editStok: true })}</td>
                         <td style="min-width:160px;"><input type="text" id="fkAd_${i}" class="win-input" value="${escHtml(k.ad)}" placeholder="Kalem açıklaması *"></td>
                         <td style="width:90px;"><select id="fkBirim_${i}" class="win-select">${birimOptionsHtml(k.birim)}</select></td>
                         <td style="width:90px;"><input type="number" step="0.01" id="fkMiktar_${i}" class="win-input text-right" value="${Number(k.miktar) || 0}" oninput="updateFaturaTotalsLive()"></td>
@@ -5735,6 +5883,7 @@
             const d = faturaDraft;
             if (!d) return;
             if (!d.cariId) return showToast('Lütfen faturanın carisini seçiniz!', true);
+            if (!resolvePendingStokCards('fatura', () => saveFatura(_confirmed))) return;
             const kalemler = d.kalemler.filter(k => (k.stokId || (k.ad || '').trim()) && Number(k.miktar) > 0);
             if (!kalemler.length) return showToast('Lütfen en az 1 geçerli kalem giriniz (açıklama ve miktar).', true);
             for (const k of kalemler) {
@@ -6475,7 +6624,11 @@
                                 el.value = val;
                                 reg.selectedVal = val;
                                 const ci = document.getElementById('cinput_' + id);
-                                if (ci) ci.value = it ? it.label : '';
+                                const sv = String(val);
+                                if (ci) ci.value = reg.opts && reg.opts.free ? sv : (it ? (it.display || it.label) : (sv.startsWith('__NEW__:') ? sv.slice(8) : ''));
+                                const cw = document.getElementById('cwrap_' + id);
+                                if (cw) cw.classList.toggle('combo-pending', sv.startsWith('__NEW__:'));
+                                if (id.startsWith('sfStokId_')) { const nw = document.getElementById('sfNewWrap_' + id.slice(9)); if (nw) nw.style.display = sv.startsWith('__NEW__:') ? 'flex' : 'none'; }
                                 return;
                             }
                             el.value = val;
@@ -6592,13 +6745,6 @@
                 try { target.focus({ preventScroll: true }); } catch (e) { try { target.focus(); } catch (e2) {} }
             };
             try { requestAnimationFrame(run); } catch (e) { run(); }
-        }
-
-        function addFaturaKalem() {
-            syncFaturaDraftFromDom();
-            faturaDraft.kalemler.push(newFaturaKalem());
-            openModule('fatura', currentSubTab || 'satis');
-            focusRowByInputId('fkMiktar_' + (faturaDraft.kalemler.length - 1));
         }
 
         function isLoadedActive(sKey) { try { return sKey === STORAGE_KEY && !!db; } catch (e) { return false; } }
@@ -6805,55 +6951,6 @@
             document.getElementById('editModalSaveBtn').textContent = '🧹 Örnek Kayıtları Sil';
         }
 
-        function _continueRestore(parsed, fileName) {
-            const pauseCloud = (sKey) => { const p = _rawCloudCfg(sKey); if (p && p.enabled) { p.enabled = false; try { ASY_LS.setItem(_cloudCfgKeyFor(sKey), JSON.stringify(p)); } catch (e) {} return true; } return false; };
-            const note = '<br><br>Güvenlik için bu şirketlerin bulut eşitlemesi <strong>duraklatılır</strong>. Yüklenen veriyi kontrol ettikten sonra Ayarlar → Bulut ekranında <strong>"⬆️ Bu Cihazdakini Esas Al"</strong> ile buluttaki kopyayı bu yedekle değiştirebilirsiniz.';
-            if (parsed && parsed._multiCompanyBackup === true && Array.isArray(parsed.companies) && parsed.registry && Array.isArray(parsed.registry.list)) {
-                showConfirmModal('Çoklu Şirket Yedeği Geri Yükleme Onayı',
-                    `"${escHtml(fileName)}" dosyasındaki ${parsed.companies.length} şirket geri yüklenecektir. Mevcut veriler bu yedekle değiştirilir.${note}`,
-                    function() {
-                        let paused = 0;
-                        parsed.companies.forEach(item => {
-                            if (item.meta && item.meta.storageKey && item.data) {
-                                const d = normalizeDb(item.data); d._isDefaultSample = false; delete d._awaitingCloud;
-                                storageSet(item.meta.storageKey, JSON.stringify(d));
-                                if (pauseCloud(item.meta.storageKey)) paused++;
-                            }
-                        });
-                        saveCompanyRegistry(parsed.registry);
-                        const active = parsed.registry.list.find(c => c.id === parsed.registry.activeId) || parsed.registry.list[0];
-                        if (active) STORAGE_KEY = active.storageKey;
-                        db = loadDB();
-                        takeSyncSnapshot();
-                        addAuditLog('Yedekten Geri Yükleme', `${parsed.companies.length} şirketlik yedek yüklendi (${fileName}).`);
-                        saveDB({ silentLog: true });
-                        runSecurityMigrations();
-                        applyFreshDbToUi(false);
-                        updateCloudBadge();
-                        showToast(`✅ ${parsed.companies.length} şirket geri yüklendi.${paused ? ' Bulut eşitlemesi duraklatıldı.' : ''}`);
-                    });
-                return;
-            }
-            if (!parsed || !parsed.sirket || !Array.isArray(parsed.cariler)) return showToast('❌ Geçersiz yedek dosyası formatı!', true);
-            showConfirmModal('Yedekten Geri Yükleme Onayı',
-                `"${escHtml(fileName)}" yedek dosyasındaki veriler mevcut şirketin üzerine yazılacaktır.${note}`,
-                function() {
-                    const paused = pauseCloud(STORAGE_KEY);
-                    const keepUid = db._cmpUid;
-                    db = normalizeDb(parsed);
-                    db._isDefaultSample = false;
-                    delete db._awaitingCloud;
-                    if (!db._cmpUid && keepUid) db._cmpUid = keepUid;
-                    takeSyncSnapshot();
-                    addAuditLog('Yedekten Geri Yükleme', `Tek şirket yedeği yüklendi (${fileName}).`);
-                    saveDB({ silentLog: true });
-                    runSecurityMigrations();
-                    applyFreshDbToUi(false);
-                    updateCloudBadge();
-                    showToast('✅ Yedek geri yüklendi.' + (paused ? ' Bulut eşitlemesi duraklatıldı.' : ''));
-                });
-        }
-
         async function resetThisDeviceData() {
             const errEl = document.getElementById('loginCloudErr');
             const showErr = (t) => { if (errEl) { errEl.textContent = t; errEl.style.display = 'block'; } };
@@ -7002,6 +7099,574 @@
                 if (data.uiPrefs) data.uiPrefs.customBgDataUrl = null;
                 if (data.sirket) data.sirket.customLogoDataUrl = null;
             }
+        }
+
+        function _cn(s) {
+            s = String(s ?? '');
+            let o = '';
+            for (let i = 0; i < s.length; i++) {
+                const ch = s[i];
+                let c = (ch === 'İ' || ch === 'I') ? 'i' : ch.toLowerCase();
+                if (c.length !== 1) c = ch;
+                o += _CN_MAP[c] || c;
+            }
+            return o;
+        }
+
+        function _comboIsTouch() {
+            try { if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true; } catch (e) {}
+            return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+        }
+
+        function _comboName(it) {
+            if (it.name !== undefined && it.name !== null) return String(it.name);
+            const l = String(it.label || '');
+            return /^[A-ZÇĞİÖŞÜ0-9]+(-[A-Za-z0-9]+)+ - /.test(l) ? l.replace(/^\S+ - /, '') : l;
+        }
+
+        function _comboIsPlaceholder(it) { return String(it.value) === '' && /^\s*--/.test(String(it.label || '')); }
+
+        function _comboNums(s) { return (_cn(s).match(/\d+(?:[.,]\d+)?/g) || []).map(x => x.replace(',', '.')); }
+
+        function _comboNumsOk(qNums, it) {
+            // Sorgudaki her sayı, ürün adında tam sayı olarak bulunmalı (12 ≠ 120, 13.5 ≠ 12)
+            if (!qNums.length) return true;
+            const n = _comboNums(String(it.label) + ' ' + _comboName(it));
+            return qNums.every(x => n.includes(x));
+        }
+
+        function _comboScore(qn, toks, it, strictNum) {
+            const L = _cn(it.label), N = _cn(_comboName(it)), X = _cn(it.searchExtra || '');
+            if (X && X.split(/\s+/).includes(qn)) return 0;
+            const hay = L + ' ' + N + ' ' + X;
+            const nameHay = L + ' ' + N;
+            if (!toks.every(t => (strictNum && /\d/.test(t) ? nameHay : hay).includes(t))) return -1;
+            if (N === qn || L === qn) return 0;
+            if (X && X.split(/\s+/).includes(qn)) return 0;
+            if (N.startsWith(qn) || L.startsWith(qn)) return 1;
+            const words = (N + ' ' + L).split(/[\s\-\/\(\),.;:]+/).filter(Boolean);
+            if (toks.every(t => words.some(w => w.startsWith(t)))) return 2;
+            return 3;
+        }
+
+        function _comboBuildView(id) {
+            const reg = window._comboRegistry[id];
+            const q = String(reg.typed || '').replace(/\s+/g, ' ').trim();
+            const qn = _cn(q);
+            const view = [];
+            let exactIdx = -1;
+            if (!qn) {
+                reg.items.slice(0, 400).forEach(it => view.push({ k: 'item', it }));
+                reg.view = view;
+                const sel = String(reg.selectedVal ?? '');
+                reg.hl = view.findIndex(v => String(v.it.value) === sel);
+                return;
+            }
+            const toks = qn.split(' ').filter(Boolean);
+            const o0 = reg.opts || {};
+            const strictNum = Boolean(o0.allowNew || o0.editStok || o0.free);
+            const qNums = _comboNums(q);
+            const scored = [];
+            reg.items.forEach((it, i) => {
+                if (_comboIsPlaceholder(it)) return;
+                const s = _comboScore(qn, toks, it, strictNum);
+                if (s >= 0) scored.push({ it, s, i, n: _cn(_comboName(it)) });
+            });
+            scored.sort((a, b) => a.s - b.s || (a.s <= 1 ? a.n.length - b.n.length : 0) || a.n.localeCompare(b.n, 'tr') || a.i - b.i);
+            scored.slice(0, 150).forEach(x => view.push({ k: 'item', it: x.it, s: x.s }));
+            exactIdx = view.findIndex(v => v.s === 0);
+            const o = reg.opts || {};
+            let newIdx = -1;
+            if (o.allowNew && exactIdx < 0) {
+                newIdx = view.length;
+                view.push({ k: 'new', text: q });
+            }
+            if (o.hizmet && exactIdx < 0) view.push({ k: 'txt', text: q });
+            reg.view = view;
+            if (o.free) {
+                // Serbest yazı: sadece tam eşleşme veya baştan tamamlama önerilir, yazdığınız korunur
+                reg.hl = (view.length && view[0].k === 'item' && view[0].s <= 1) ? 0 : -1;
+                return;
+            }
+            if (exactIdx >= 0) reg.hl = exactIdx;
+            else if (reg.rejected && newIdx >= 0) reg.hl = newIdx;
+            else if (strictNum && newIdx >= 0) {
+                // Rakamı farklı bir ürün asla kendiliğinden seçilmez: yeni kart önerilir
+                const okIdx = view.findIndex(v => v.k === 'item' && _comboNumsOk(qNums, v.it));
+                reg.hl = okIdx >= 0 ? okIdx : newIdx;
+            }
+            else if (view.length && view[0].k === 'item') reg.hl = 0;
+            else reg.hl = newIdx >= 0 ? newIdx : (view.length ? 0 : -1);
+        }
+
+        function _comboPaint(id) {
+            const reg = window._comboRegistry[id];
+            const listEl = document.getElementById('clist_' + id);
+            if (!reg || !listEl) return;
+            const o = reg.opts || {};
+            if (!reg.view.length) {
+                listEl.innerHTML = `<div class="combo-empty">Eşleşen kayıt bulunamadı...</div>`;
+                return;
+            }
+            listEl.innerHTML = reg.view.map((v, i) => {
+                const cls = 'combo-item' + (i === reg.hl ? ' highlighted' : '') + (v.k !== 'item' ? ' combo-special' : '');
+                let inner;
+                if (v.k === 'new') inner = o.free ? `➕ Stok kartı olarak da kaydet: <strong>${escHtml(v.text)}</strong>` : `➕ Yeni stok kartı: <strong>${escHtml(v.text)}</strong> <span class="combo-meta">kaydedince oluşur</span>`;
+                else if (v.k === 'txt') inner = `✍️ Stoksuz hizmet kalemi: <strong>${escHtml(v.text)}</strong>`;
+                else inner = `${escHtml(v.it.label)}${v.it.meta ? `<span class="combo-meta">${escHtml(v.it.meta)}</span>` : ''}`;
+                return `<div class="${cls}" data-i="${i}" onmousedown="event.preventDefault(); smartComboPick('${id}', ${i})">${inner}</div>`;
+            }).join('');
+            const hlEl = listEl.querySelector('.combo-item.highlighted');
+            if (hlEl) hlEl.scrollIntoView({ block: 'nearest' });
+        }
+
+        function smartComboMouseUp(ev, id) {
+            // Tıklayıp girince tüm yazı seçili kalsın; yazmaya başlayınca eskisinin yerine geçer
+            const reg = window._comboRegistry[id];
+            if (reg && reg._focusAt && Date.now() - reg._focusAt < 500) { ev.preventDefault(); reg._focusAt = 0; }
+        }
+
+        function smartComboInput(ev, id) {
+            const reg = window._comboRegistry[id];
+            const inp = document.getElementById('cinput_' + id);
+            const listEl = document.getElementById('clist_' + id);
+            if (!reg || !inp) return;
+            const itype = String((ev && ev.inputType) || 'insertText');
+            const isDel = itype.startsWith('delete');
+            reg.dirty = true;
+            reg.comp = null;
+            reg.rejected = isDel;
+            reg.typed = inp.value;
+            if (reg.opts && reg.opts.free) {
+                const hid = document.getElementById(id);
+                if (hid) hid.value = inp.value;
+                if (reg.opts.onInput) { try { new Function('value', reg.opts.onInput)(inp.value); } catch (e) {} }
+            }
+            _comboBuildView(id);
+            // Excel gibi: yazarken baştan eşleşen ilk kayda kutunun içinde tamamla
+            const raw = inp.value;
+            const atEnd = inp.selectionStart === raw.length && inp.selectionEnd === raw.length;
+            if (!isDel && !(ev && ev.isComposing) && atEnd && raw.trim() && !_comboIsTouch()) {
+                const rn = _cn(raw);
+                for (let j = 0; j < reg.view.length; j++) {
+                    const v = reg.view[j];
+                    if (v.k !== 'item' || v.s > 1) continue;
+                    const lab = String(v.it.display || v.it.label), nm = _comboName(v.it);
+                    let target = null;
+                    if (_cn(lab).startsWith(rn)) target = lab;
+                    else if (_cn(nm).startsWith(rn)) target = nm;
+                    if (!target) continue;
+                    if (target.length > raw.length) {
+                        inp.value = raw + target.slice(raw.length);
+                        try { inp.setSelectionRange(raw.length, inp.value.length); } catch (e) {}
+                    }
+                    reg.comp = { value: v.it.value, text: inp.value };
+                    reg.hl = j;
+                    break;
+                }
+            }
+            _comboPaint(id);
+            if (listEl && !listEl.classList.contains('open')) { positionComboList(id); listEl.classList.add('open'); }
+        }
+
+        function smartComboPick(id, i) {
+            const reg = window._comboRegistry[id];
+            if (!reg || !reg.view[i]) return;
+            _comboCommit(id, reg.view[i]);
+        }
+
+        function _comboCallSelect(reg, val) {
+            if (!reg.onSelectJs) return;
+            try { new Function('value', reg.onSelectJs)(val); } catch (e) { console.error(e); }
+        }
+
+        function _comboCommit(id, v) {
+            const reg = window._comboRegistry[id];
+            if (!reg) return;
+            const hid = document.getElementById(id);
+            const inp = document.getElementById('cinput_' + id);
+            const wrap = document.getElementById('cwrap_' + id);
+            const listEl = document.getElementById('clist_' + id);
+            const o = reg.opts || {};
+            reg.dirty = false; reg.comp = null; reg.rejected = false;
+            if (listEl) listEl.classList.remove('open');
+            if (wrap) wrap.classList.remove('combo-pending');
+            if (v.k === 'item') {
+                if (o.free) {
+                    const nm = _comboName(v.it);
+                    if (hid) hid.value = nm;
+                    if (inp) inp.value = nm;
+                    if (o.onInput) { try { new Function('value', o.onInput)(nm); } catch (e) {} }
+                    _comboCallSelect(reg, v.it.value);
+                    return;
+                }
+                selectSmartCombo(id, v.it.value);
+                return;
+            }
+            const text = String(v.text || '').replace(/\s+/g, ' ').trim();
+            if (!text) return;
+            if (v.k === 'new') {
+                if (o.free) {
+                    if (o.onCreate) { try { new Function('value', o.onCreate)(text); } catch (e) { console.error(e); } }
+                    return;
+                }
+                const val = '__NEW__:' + text;
+                reg.selectedVal = val;
+                if (hid) hid.value = val;
+                if (inp) { inp.value = text; inp.title = 'Yeni stok kartı: kaydedince oluşturulacak'; }
+                if (wrap) wrap.classList.add('combo-pending');
+                _comboCallSelect(reg, val);
+                return;
+            }
+            if (v.k === 'txt') {
+                reg.selectedVal = '';
+                if (hid) hid.value = '';
+                if (inp) inp.value = text;
+                _comboCallSelect(reg, '__TXT__:' + text);
+            }
+        }
+
+        function _comboRevert(id) {
+            const reg = window._comboRegistry[id];
+            const inp = document.getElementById('cinput_' + id);
+            if (!reg || !inp) return;
+            reg.dirty = false; reg.comp = null;
+            const hid = document.getElementById(id);
+            if (reg.opts && reg.opts.free) { if (hid) hid.value = inp.value; return; }
+            const sv = String(hid ? hid.value : (reg.selectedVal ?? ''));
+            if (sv.startsWith('__NEW__:')) { inp.value = sv.slice(8); return; }
+            const found = reg.items.find(x => String(x.value) === sv);
+            inp.value = found ? (found.display || found.label) : '';
+        }
+
+        function _comboFinish(id) {
+            // Tab / Enter / alandan çıkış: vurgulu seçenek kabul edilir; eşleşme yoksa eski seçim korunur
+            const reg = window._comboRegistry[id];
+            if (!reg) return false;
+            const listEl = document.getElementById('clist_' + id);
+            if (!reg.dirty) { if (listEl) listEl.classList.remove('open'); return false; }
+            const inp = document.getElementById('cinput_' + id);
+            if (inp && !inp.value.trim() && !(reg.opts && reg.opts.free)) {
+                const empty = reg.items.find(x => String(x.value) === '');
+                reg.dirty = false;
+                if (empty) selectSmartCombo(id, '');
+                else {
+                    const hid = document.getElementById(id);
+                    if (hid) hid.value = '';
+                    reg.selectedVal = '';
+                    const wrap = document.getElementById('cwrap_' + id);
+                    if (wrap) wrap.classList.remove('combo-pending');
+                    _comboCallSelect(reg, '');
+                }
+                if (listEl) listEl.classList.remove('open');
+                return true;
+            }
+            if (reg.hl >= 0 && reg.view[reg.hl]) { _comboCommit(id, reg.view[reg.hl]); return true; }
+            _comboRevert(id);
+            if (listEl) listEl.classList.remove('open');
+            return false;
+        }
+
+        function smartComboBlur(id) {
+            const reg = window._comboRegistry[id];
+            if (!reg) return;
+            if (reg.dirty) _comboFinish(id);
+            const listEl = document.getElementById('clist_' + id);
+            if (listEl) listEl.classList.remove('open');
+        }
+
+        function upgradeSelectsToCombo(root) {
+            if (!root) return;
+            root.querySelectorAll('select[id]').forEach(sel => {
+                if (!_COMBO_UPGRADE_RE.test(sel.id) || sel.disabled || sel.getAttribute('onchange')) return;
+                const items = Array.from(sel.options).map(o => ({ value: o.value, label: o.textContent.trim() }));
+                const inline = /width:\s*auto/.test(sel.getAttribute('style') || '');
+                const html = buildSmartCombo(sel.id, items, sel.value, 'Yazın veya seçin...', '');
+                const tmp = document.createElement('div');
+                tmp.innerHTML = html.trim();
+                const wrap = tmp.firstElementChild;
+                if (inline) { wrap.style.display = 'inline-block'; wrap.style.width = '190px'; wrap.style.verticalAlign = 'middle'; }
+                sel.replaceWith(wrap);
+            });
+        }
+
+        function stokComboItemsFor(fiyatAlan) {
+            return db.stoklar.filter(s => s.durum !== 'Pasif').map(s => ({
+                value: s.id,
+                label: s.ad,
+                name: s.ad,
+                meta: fiyatAlan ? fmtMoney(Number(s[fiyatAlan]) || 0) + ' / ' + (s.birim || '') : `${s.miktar} ${s.birim || ''}`,
+                searchExtra: `${s.barkod || ''} ${s.id}`
+            }));
+        }
+
+        function canQuickCreateStok() { return Boolean(currentUser) && !isAuditorReadOnly() && hasPermission('stok'); }
+
+        function _stokCompact(s) { return _cn(s).replace(/[^a-z0-9]/g, ''); }
+
+        function _lev1(a, b) {
+            if (Math.abs(a.length - b.length) > 1) return false;
+            let i = 0, j = 0, d = 0;
+            while (i < a.length && j < b.length) {
+                if (a[i] === b[j]) { i++; j++; continue; }
+                if (++d > 1) return false;
+                if (a.length > b.length) i++;
+                else if (b.length > a.length) j++;
+                else { i++; j++; }
+            }
+            return d + (a.length - i) + (b.length - j) <= 1;
+        }
+
+        function findSimilarStok(name) {
+            const c = _stokCompact(name);
+            const digits = c.replace(/[^0-9]/g, '');
+            if (!c) return null;
+            return db.stoklar.find(s => {
+                const c2 = _stokCompact(s.ad);
+                if (c2 === c) return true;
+                if (c.length < 5 || c2.length < 5) return false;
+                if (c2.replace(/[^0-9]/g, '') !== digits) return false;
+                return _lev1(c, c2);
+            }) || null;
+        }
+
+        function findExactStok(name) {
+            const n = _cn(String(name).replace(/\s+/g, ' ').trim());
+            return db.stoklar.find(s => _cn(String(s.ad).replace(/\s+/g, ' ').trim()) === n) || null;
+        }
+
+        function createStokCardQuick(p) {
+            const id = nextCardId('STK', 3) + '-' + Math.floor(10 + Math.random() * 89);
+            let barkod = generateEAN13();
+            while (db.stoklar.some(s => s.barkod === barkod)) barkod = generateEAN13();
+            const fiyat = Number(p.fiyat) || 0;
+            const rec = {
+                id, barkod, ad: String(p.ad).replace(/\s+/g, ' ').trim(), birim: p.birim || 'Adet',
+                miktar: 0, acilisMiktar: 0, devirMaliyet: 0,
+                alisFiyat: p.fiyatTip === 'satis' ? 0 : fiyat,
+                satisFiyat: p.fiyatTip === 'satis' ? fiyat : 0,
+                kdvOrani: Number(p.kdv) || 0, kritikStok: 0, durum: 'Aktif',
+                kullanici: currentUser ? currentUser.username : 'admin'
+            };
+            db.stoklar.push(rec);
+            return rec;
+        }
+
+        function resolvePendingStokCards(kind, rerun) {
+            const pend = [];
+            if (kind === 'stokfis') {
+                const isIade = currentSubTab === 'iade';
+                const iadeTipi = document.getElementById('sfIadeTipi')?.value || stokFisHeaderState.iadeTipi;
+                const tip = isIade ? (iadeTipi === 'ALIS_IADE' ? 'CIKIS' : 'GIRIS') : (document.getElementById('sfTip')?.value || stokFisTipState);
+                const fiyatTip = isIade ? (iadeTipi === 'SATIS_IADE' ? 'satis' : 'alis') : (tip === 'GIRIS' ? 'alis' : 'satis');
+                stokFisRows.forEach((r, i) => {
+                    const hid = document.getElementById('sfStokId_' + i);
+                    const v = String(hid ? hid.value : r.stokId || '');
+                    if (!v.startsWith('__NEW__:')) return;
+                    const miktar = Number(document.getElementById('sfMiktar_' + i)?.value) || 0;
+                    if (miktar <= 0) return;
+                    pend.push({ ad: v.slice(8), birim: document.getElementById('sfBirim_' + i)?.value || r.newBirim || 'Adet', fiyat: Number(document.getElementById('sfFiyat_' + i)?.value) || 0, fiyatTip, kdv: 0,
+                        apply: (id) => { r.stokId = id; if (hid) hid.value = id; } });
+                });
+            } else if (kind === 'fatura') {
+                syncFaturaDraftFromDom();
+                const d = faturaDraft;
+                if (!d) return true;
+                const satisTipi = d.tip === 'SATIS' || d.tip === 'SATIS_IADE';
+                d.kalemler.forEach((k, i) => {
+                    const v = String(k.stokId || '');
+                    if (!v.startsWith('__NEW__:')) return;
+                    const hid = document.getElementById('fkStok_' + i);
+                    if (!(Number(k.miktar) > 0)) { k.stokId = ''; if (!k.ad) k.ad = v.slice(8); if (hid) hid.value = ''; return; }
+                    pend.push({ ad: v.slice(8), birim: k.birim || 'Adet', fiyat: Number(k.fiyat) || 0, fiyatTip: satisTipi ? 'satis' : 'alis', kdv: Number(k.kdv) || 0,
+                        apply: (id, ad) => { k.stokId = id; if (!k.ad || _cn(k.ad) === _cn(v.slice(8))) k.ad = ad; if (hid) hid.value = id; const a = document.getElementById('fkAd_' + i); if (a) a.value = k.ad; } });
+                });
+            }
+            if (!pend.length) return true;
+            if (!canQuickCreateStok()) {
+                showToast('⛔ Yeni stok kartı açma yetkiniz yok. Lütfen listeden mevcut bir ürün seçin.', true);
+                return false;
+            }
+            // Aynı isim birden fazla satırda yazıldıysa tek kart açılır; birebir aynı isim zaten varsa o kullanılır
+            const groups = {};
+            pend.forEach(p => {
+                const key = _cn(p.ad.replace(/\s+/g, ' ').trim());
+                (groups[key] = groups[key] || { ad: p.ad, list: [], first: p }).list.push(p);
+            });
+            const keys = Object.keys(groups);
+            const choices = window._pendingStokChoices || {};
+            const ask = [];
+            keys.forEach(key => {
+                const g = groups[key];
+                g.exact = findExactStok(g.ad);
+                if (g.exact) return;
+                if (choices[key] !== undefined) return;
+                const sim = findSimilarStok(g.ad);
+                if (sim) { g.sim = sim; ask.push(g); }
+            });
+            if (ask.length) {
+                const body = ask.map((g, gi) => `
+                    <div style="padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; background:#f8fafc;">
+                        <div style="font-weight:700; margin-bottom:6px;">Yazdığınız: «${escHtml(g.ad)}»</div>
+                        <label style="display:block; margin:3px 0; cursor:pointer;"><input type="radio" name="pskc_${gi}" value="old" checked> Mevcut kartı kullan: <strong>${escHtml(g.sim.ad)}</strong></label>
+                        <label style="display:block; margin:3px 0; cursor:pointer;"><input type="radio" name="pskc_${gi}" value="new"> Yeni kart aç: <strong>${escHtml(g.ad)}</strong></label>
+                    </div>`).join('');
+                openEditModal('🔎 Benzer Stok Kartı Bulundu', `<div style="font-size:12.5px; margin-bottom:8px;">Yazdığınız ürüne çok benzeyen kayıtlı bir kart var. Yazım hatası olabilir, lütfen seçin:</div>${body}`, function () {
+                    const ch = Object.assign({}, window._pendingStokChoices || {});
+                    ask.forEach((g, gi) => {
+                        const r = document.querySelector(`input[name="pskc_${gi}"]:checked`);
+                        ch[_cn(g.ad.replace(/\s+/g, ' ').trim())] = (r && r.value === 'new') ? 'new' : g.sim.id;
+                    });
+                    window._pendingStokChoices = ch;
+                    closeEditModal();
+                    try { rerun(); } finally { window._pendingStokChoices = null; }
+                });
+                const btn = document.getElementById('editModalSaveBtn');
+                if (btn) btn.textContent = '✅ Devam Et ve Kaydet';
+                return false;
+            }
+            const created = [];
+            keys.forEach(key => {
+                const g = groups[key];
+                let stk = g.exact;
+                const c = choices[key];
+                if (!stk && c && c !== 'new') stk = db.stoklar.find(s => s.id === c) || null;
+                if (!stk) { stk = createStokCardQuick(g.first); created.push(stk.ad); }
+                g.list.forEach(p => p.apply(stk.id, stk.ad));
+            });
+            if (created.length) {
+                addAuditLog('Stok Kartı Oluşturuldu', `Fiş/fatura girerken otomatik: ${created.join(', ')}`);
+                setTimeout(() => showToast(`🆕 ${created.length} yeni stok kartı oluşturuldu: ${created.join(', ')}`), 900);
+            }
+            return true;
+        }
+
+        function onTeklifStokPick(idx, stokId, tab) {
+            const it = draftTeklifItems[idx];
+            const s = db.stoklar.find(x => x.id === stokId);
+            if (!it || !s) return;
+            it.ad = s.ad;
+            it.birim = s.birim || it.birim || 'Adet';
+            it.fiyat = Number(s.satisFiyat) || Number(it.fiyat) || 0;
+            if (s.kdvOrani !== undefined) it.kdv = Number(s.kdvOrani) || 0;
+            syncTeklifFormFromDom();
+            openModule('teklif', tab);
+            setTimeout(() => {
+                const tot = document.getElementById('tkRowTot_' + idx);
+                const tr = tot && tot.closest('tr');
+                const m = tr && tr.querySelectorAll('input[type="number"]')[0];
+                if (m) { m.focus(); try { m.select(); } catch (e) {} }
+            }, 30);
+        }
+
+        function onTeklifCreateStok(idx, text, tab) {
+            if (!canQuickCreateStok()) return showToast('⛔ Stok kartı açma yetkiniz yok.', true);
+            const it = draftTeklifItems[idx];
+            if (!it) return;
+            const ex = findExactStok(text);
+            if (ex) return showToast(`ℹ️ "${ex.ad}" adında stok kartı zaten var.`);
+            const doCreate = () => {
+                const s = createStokCardQuick({ ad: text, birim: it.birim || 'Adet', fiyat: Number(it.fiyat) || 0, fiyatTip: 'satis', kdv: Number(it.kdv) || 0 });
+                it.ad = s.ad;
+                addAuditLog('Stok Kartı Oluşturuldu', `Teklif ekranından: ${s.ad}`);
+                saveDB();
+                showToast(`🆕 "${s.ad}" stok kartı oluşturuldu.`);
+                syncTeklifFormFromDom();
+                openModule('teklif', tab);
+            };
+            const sim = findSimilarStok(text);
+            if (sim) showConfirmModal('Benzer Stok Kartı Var', `«${escHtml(sim.ad)}» adında çok benzer bir kart zaten kayıtlı.<br><br>Yine de «${escHtml(text)}» adıyla yeni kart açılsın mı?`, doCreate);
+            else doCreate();
+        }
+
+        function editStokFromCombo(comboId) {
+            const hid = document.getElementById(comboId);
+            const v = String(hid ? hid.value : '');
+            if (v.startsWith('__NEW__:')) {
+                showToast('ℹ️ Bu ürün henüz kayıtlı değil, fişi kaydettiğinizde kart açılacak. Adını kutudan düzeltebilirsiniz.');
+                document.getElementById('cinput_' + comboId)?.focus();
+                return;
+            }
+            const s = db.stoklar.find(x => x.id === v);
+            if (!s) return showToast('Önce listeden bir ürün seçin.', true);
+            if (currentModule === 'stok') syncStokFisStateFromDom();
+            if (currentModule === 'fatura') syncFaturaDraftFromDom();
+            if (currentModule === 'teklif') syncTeklifFormFromDom();
+            const mod = currentModule, sub = currentSubTab;
+            editStokModal(s.id, function (stk) {
+                if (mod === 'fatura' && faturaDraft) {
+                    faturaDraft.kalemler.forEach(k => { if (k.stokId === stk.id) { k.ad = stk.ad; k.birim = stk.birim || k.birim; } });
+                }
+                openModule(mod, sub);
+            });
+        }
+
+        function __pdfHookCtx(c, ctx, scale) {
+            c.__asyRuns = [];
+            const orig = ctx.fillText;
+            ctx.fillText = function (text, x, y, maxW) {
+                try { __pdfRecordRun(c, ctx, scale, text, x, y, maxW); } catch (e) {}
+                return maxW === undefined ? orig.call(ctx, text, x, y) : orig.call(ctx, text, x, y, maxW);
+            };
+        }
+
+        function __pdfRecordRun(c, ctx, scale, text, x, y, maxW) {
+            const s = String(text ?? '').replace(/\s+/g, ' ');
+            if (!s.trim()) return;
+            const fm = /(\d+(?:\.\d+)?)px/.exec(ctx.font || '');
+            const size = fm ? Number(fm[1]) : 12;
+            let w = ctx.measureText(s).width;
+            if (maxW !== undefined && maxW !== null && isFinite(maxW) && w > maxW) w = maxW;
+            const al = ctx.textAlign || 'start';
+            let lx = x;
+            if (al === 'center') lx = x - w / 2;
+            else if (al === 'right' || al === 'end') lx = x - w;
+            const bl = ctx.textBaseline || 'alphabetic';
+            let by = y;
+            if (bl === 'top' || bl === 'hanging') by = y + size * 0.8;
+            else if (bl === 'middle') by = y + size * 0.35;
+            else if (bl === 'bottom' || bl === 'ideographic') by = y - size * 0.22;
+            let m = null;
+            try { m = ctx.getTransform ? ctx.getTransform() : null; } catch (e) {}
+            if (!m) m = { a: scale, b: 0, c: 0, d: scale, e: 0, f: 0 };
+            c.__asyRuns.push({
+                t: s,
+                x: m.a * lx + m.c * by + m.e,
+                y: m.b * lx + m.d * by + m.f,
+                w: w * Math.abs(m.a),
+                fs: size * Math.abs(m.d)
+            });
+        }
+
+        function __pdfEncodeText(s) {
+            const bytes = [];
+            for (const ch of String(s).normalize('NFC')) {
+                const b = __PDF_CP1254.map[ch];
+                if (b !== undefined) bytes.push(b);
+                else if (/\s/.test(ch)) bytes.push(32);
+            }
+            let out = '';
+            bytes.forEach(b => {
+                if (b === 40 || b === 41 || b === 92) out += '\\' + String.fromCharCode(b);
+                else if (b < 32 || b > 126) out += '\\' + b.toString(8).padStart(3, '0');
+                else out += String.fromCharCode(b);
+            });
+            return { str: out, n: bytes.length };
+        }
+
+        function __pdfToUnicodeCMap() {
+            const ent = [];
+            Object.keys(__PDF_CP1254.rev).map(Number).sort((a, b) => a - b).forEach(code => {
+                const ch = __PDF_CP1254.rev[code];
+                const u = ch.codePointAt(0);
+                ent.push(`<${code.toString(16).padStart(2, '0').toUpperCase()}> <${u.toString(16).padStart(4, '0').toUpperCase()}>`);
+            });
+            let body = '';
+            for (let i = 0; i < ent.length; i += 100) {
+                const chunk = ent.slice(i, i + 100);
+                body += `${chunk.length} beginbfchar\n${chunk.join('\n')}\nendbfchar\n`;
+            }
+            return `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /ASY-TR def\n/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n${body}endcmap\nCMapName currentdict /CMapResource defineresource pop\nend\nend`;
         }
 
         // ============================================================
@@ -7926,6 +8591,7 @@
             else if (mod === 'hakkinda') renderHakkindaModule();
             else if (mod === 'fatura') renderFaturaModule(subTab || 'satis');
             else if (mod === 'rapor') renderRaporModule(subTab || 'hatirlatma');
+            try { upgradeSelectsToCombo(document.getElementById('workspace')); } catch (e) {}
             if (_scrollSnap) restoreWorkspaceScroll(_scrollSnap);
             else { const _w = document.getElementById('workspace'); if (_w) _w.scrollTop = 0; }
         };
@@ -9337,10 +10003,17 @@
         function onStokFisRowProductChange(idx, stokId) {
             if (!stokFisRows[idx]) return;
             stokFisRows[idx].stokId = stokId;
+            const wrapNew = document.getElementById('sfNewWrap_' + idx);
+            const pending = String(stokId || '').startsWith('__NEW__:');
+            if (wrapNew) wrapNew.style.display = pending ? 'flex' : 'none';
+            if (pending) { if (!stokFisRows[idx].newBirim) stokFisRows[idx].newBirim = 'Adet'; return; }
             const tip = document.getElementById('sfTip')?.value || stokFisTipState || 'GIRIS';
+            const isIade = currentSubTab === 'iade';
+            const iadeTipi = document.getElementById('sfIadeTipi')?.value || stokFisHeaderState.iadeTipi;
             const stk = db.stoklar.find(s => s.id === stokId);
             if (stk) {
-                stokFisRows[idx].fiyat = tip === 'GIRIS' ? (Number(stk.alisFiyat) || 0) : (Number(stk.satisFiyat) || 0);
+                const satis = isIade ? iadeTipi === 'SATIS_IADE' : tip !== 'GIRIS';
+                stokFisRows[idx].fiyat = Number(satis ? stk.satisFiyat : stk.alisFiyat) || 0;
             }
             const priceInp = document.getElementById('sfFiyat_' + idx);
             if (priceInp) priceInp.value = stokFisRows[idx].fiyat;
@@ -9515,11 +10188,8 @@
                     stokFisHeaderState.belgeNo = nextBelgeNo(expectedPrefix);
                 }
 
-                const stokComboItems = activeStoklar.map(s => ({
-                    value: s.id,
-                    label: `${s.id} - ${s.ad} (Stok: ${s.miktar} ${s.birim})`,
-                    searchExtra: `${s.barkod} ${s.ad}`
-                }));
+                const stokComboItems = stokComboItemsFor(null);
+                const _canNewStok = canQuickCreateStok();
                 const cariComboItems = [
                     { value: '', label: '-- Cari Seçimsiz (Depo İçi Sayım / Fire) --', searchExtra: 'depo sayım' },
                     ...db.cariler.map(c => ({ value: c.id, label: `${c.id} - ${c.unvan}`, searchExtra: c.yetkili }))
@@ -9534,7 +10204,8 @@
                     return `
                         <tr>
                             <td class="text-center font-bold">${idx + 1}</td>
-                            <td style="min-width:250px;">${buildSmartCombo('sfStokId_' + idx, stokComboItems, row.stokId, 'Malzeme adı veya barkod...', `onStokFisRowProductChange(${idx}, value);`)}</td>
+                            <td style="min-width:250px;">${buildSmartCombo('sfStokId_' + idx, stokComboItems, row.stokId, 'Malzeme adı yazın veya barkod...', `onStokFisRowProductChange(${idx}, value);`, { allowNew: _canNewStok, editStok: true })}
+                                <div id="sfNewWrap_${idx}" class="combo-newbar" style="display:${String(row.stokId || '').startsWith('__NEW__:') ? 'flex' : 'none'};">🆕 Yeni kart · Birim: <select id="sfBirim_${idx}" class="win-select" onchange="stokFisRows[${idx}].newBirim = this.value">${birimOptionsHtml(row.newBirim || 'Adet')}</select></div></td>
                             <td style="width:120px;"><input type="number" step="0.01" id="sfMiktar_${idx}" class="win-input text-right" value="${row.miktar}" oninput="updateStokFisRowTotal(${idx})"></td>
                             <td style="width:135px;"><input type="number" step="0.01" id="sfFiyat_${idx}" class="win-input text-right" value="${row.fiyat}" oninput="updateStokFisRowTotal(${idx})"></td>
                             <td style="width:135px;" class="text-right font-bold" id="sfRowTot_${idx}">${fmtMoney(rowTot)}</td>
@@ -9956,7 +10627,7 @@
             openModule('stok', 'kartlar');
         }
 
-        function editStokModal(stokId) {
+        function editStokModal(stokId, onDone) {
             const s = db.stoklar.find(x => x.id === stokId);
             if (!s) return;
             const hasAccess = canModifyRecord(s);
@@ -9969,23 +10640,31 @@
                     <div class="form-group"><label>Mevcut Stok Miktarı</label><input type="number" step="0.01" id="edStokMiktar" class="win-input" value="${s.miktar}"></div>
                     <div class="form-group"><label>Alış Fiyatı (₺)</label><input type="number" step="0.01" id="edStokAlis" class="win-input" value="${s.alisFiyat}"></div>
                     <div class="form-group"><label>Satış Fiyatı (₺)</label><input type="number" step="0.01" id="edStokSatis" class="win-input" value="${s.satisFiyat}"></div>
+                    <div class="form-group"><label>KDV Oranı (%)</label><input type="number" step="1" min="0" max="100" id="edStokKdv" class="win-input" value="${Number(s.kdvOrani) || 0}"></div>
+                    <div class="form-group"><label>Kritik Stok Seviyesi</label><input type="number" step="0.01" id="edStokKritik" class="win-input" value="${Number(s.kritikStok) || 0}"></div>
                     <div class="form-group"><label>Durum</label>
                         <select id="edStokDurum" class="win-select">
-                            <option value="Aktif" ${(s.durum||'Aktif')==='Aktif'?'selected':''}>Aktif (Kullanımda)</option>
-                            <option value="Pasif" ${s.durum==='Pasif'?'selected':''}>Pasif (Arşiv / Kullanım Dışı)</option>
+                            <option value="Aktif" ${(s.durum || 'Aktif') === 'Aktif' ? 'selected' : ''}>Aktif (Kullanımda)</option>
+                            <option value="Pasif" ${s.durum === 'Pasif' ? 'selected' : ''}>Pasif (Arşiv / Kullanım Dışı)</option>
                         </select>
                     </div>
                 </div>`,
-                function() {
-                    const ad = document.getElementById('edStokAd').value.trim();
+                function () {
+                    const ad = document.getElementById('edStokAd').value.replace(/\s+/g, ' ').trim();
                     if (!ad) return showToast('Malzeme adı boş olamaz!', true);
+                    const dup = db.stoklar.find(x => x.id !== s.id && _cn(x.ad.replace(/\s+/g, ' ').trim()) === _cn(ad));
+                    if (dup) return showToast(`⚠️ "${dup.ad}" adında başka bir stok kartı zaten var.`, true);
+                    const barkod = document.getElementById('edStokBarkod').value.trim();
+                    if (barkod && db.stoklar.some(x => x.id !== s.id && x.barkod === barkod)) return showToast('⚠️ Bu barkod başka bir stok kartında kullanılıyor!', true);
                     const updatedData = {
                         ad,
-                        barkod: document.getElementById('edStokBarkod').value.trim(),
+                        barkod,
                         birim: document.getElementById('edStokBirim').value || s.birim || 'Adet',
                         miktar: Number(document.getElementById('edStokMiktar').value) || 0,
                         alisFiyat: Number(document.getElementById('edStokAlis').value) || 0,
                         satisFiyat: Number(document.getElementById('edStokSatis').value) || 0,
+                        kdvOrani: Number(document.getElementById('edStokKdv').value) || 0,
+                        kritikStok: Number(document.getElementById('edStokKritik').value) || 0,
                         durum: document.getElementById('edStokDurum').value
                     };
                     closeEditModal();
@@ -9993,11 +10672,12 @@
                         requestAdminApproval('Stok Kartı', s.id, 'DUZENLE', `"${s.ad}" stok kartı düzenleme talebi`, updatedData);
                         return;
                     }
-                    showConfirmModal('Stok Güncelleme Onayı', `"${ad}" stok kartındaki değişiklikler kaydedilsin mi?`, function() {
+                    showConfirmModal('Stok Güncelleme Onayı', `"${escHtml(ad)}" stok kartındaki değişiklikler kaydedilsin mi?`, function () {
                         Object.assign(s, updatedData);
                         saveDB();
                         showToast('✅ Stok kartı güncellendi.');
-                        openModule('stok', currentSubTab || 'kartlar');
+                        if (typeof onDone === 'function') onDone(s);
+                        else openModule('stok', currentSubTab || 'kartlar');
                     });
                 }
             );
@@ -10029,6 +10709,7 @@
             const cariId = document.getElementById('sfCariId').value;
             const projeId = document.getElementById('sfProjeId').value;
             if (isIade && !cariId) return showToast('İade fişi için lütfen ilgili Cari Hesabı seçiniz!', true);
+            if (!resolvePendingStokCards('stokfis', () => saveStokHareket(modeTab, _confirmed))) return;
             const prefix = isIade ? 'IADE' : (tip === 'GIRIS' ? 'GF' : 'SF');
             let belgeNo = document.getElementById('sfBelgeNo').value.trim();
             if (!belgeNo || isAutoBelgeNo(belgeNo)) belgeNo = nextBelgeNo(prefix);
@@ -10782,7 +11463,7 @@
                     kdvTop += kdvTutar;
                     return `
                         <tr>
-                            <td><input type="text" class="win-input" value="${escHtml(it.ad)}" oninput="updateTeklifItemField(${idx}, 'ad', this.value, '${tab}')"></td>
+                            <td style="min-width:200px;">${buildSmartCombo('tkAd_' + idx, stokComboItemsFor('satisFiyat'), it.ad, 'Ürün / hizmet adı yazın...', `onTeklifStokPick(${idx}, value, '${tab}');`, { free: true, allowNew: canQuickCreateStok(), onInput: `updateTeklifItemField(${idx}, 'ad', value, '${tab}');`, onCreate: `onTeklifCreateStok(${idx}, value, '${tab}');` })}</td>
                             <td><select class="win-select" onchange="updateTeklifItemField(${idx}, 'birim', this.value, '${tab}')">${(() => {
                                 const opts = BIRIM_LIST.slice();
                                 if (it.birim && !opts.includes(it.birim)) opts.unshift(it.birim);
@@ -12943,6 +13624,7 @@ function editPersonelModal(prsId) {
                 c.width = canvasW;
                 c.height = canvasH;
                 const ctx = c.getContext('2d');
+                try { __pdfHookCtx(c, ctx, scale); } catch (e) {}
                 ctx.scale(scale, scale);
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
@@ -13420,6 +14102,7 @@ function editPersonelModal(prsId) {
                 fCtx.restore();
             });
 
+            const pageTexts = pages.map(canvasEl => canvasEl.__asyRuns || []);
             const pageDataUrls = pages.map(canvasEl => {
                 const url = canvasEl.toDataURL('image/jpeg', isMobDevice ? 0.90 : 0.94);
                 canvasEl.width = 1;
@@ -13427,65 +14110,67 @@ function editPersonelModal(prsId) {
                 return url;
             });
 
-            return { pageDataUrls, W: canvasW, H: canvasH, pdfW, pdfH, isLand };
+            return { pageDataUrls, pageTexts, W: canvasW, H: canvasH, pdfW, pdfH, isLand };
         }
 
         function generatePdfBlobFromPreview() {
             const rendered = lastRenderedPdfCache || renderPdfPagesFromEl(document.getElementById('printPreviewPaper'));
             const { pageDataUrls, W, H, pdfW, pdfH } = rendered;
-
-            // Build valid multi-page PDF-1.4 with embedded JPEG images
+            const pageTexts = rendered.pageTexts || [];
             const parts = [];
             let byteLen = 0;
-            const offsets = [0];
-            function pushStr(s) {
-                const enc = new TextEncoder().encode(s);
-                parts.push(enc);
-                byteLen += enc.length;
-            }
-            function pushBytes(u8) {
-                parts.push(u8);
-                byteLen += u8.length;
-            }
+            const offsets = [];
+            let nextId = 1;
+            const alloc = () => nextId++;
+            function pushStr(s) { const enc = new TextEncoder().encode(s); parts.push(enc); byteLen += enc.length; }
+            function pushBytes(u8) { parts.push(u8); byteLen += u8.length; }
+            function obj(id, s) { offsets[id] = byteLen; pushStr(`${id} 0 obj ${s} endobj\n`); }
+            const f2 = n => (Math.round(n * 100) / 100).toString();
 
-            pushStr('%PDF-1.4\n');
-            // 1: Catalog, 2: Pages
-            offsets[1] = byteLen;
-            pushStr('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n');
-
-            const pageObjIds = pageDataUrls.map((_, i) => 3 + i * 3);
-            offsets[2] = byteLen;
-            pushStr(`2 0 obj << /Type /Pages /Kids [${pageObjIds.map(id => id + ' 0 R').join(' ')}] /Count ${pageDataUrls.length} >> endobj\n`);
+            pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+            const catalogId = alloc(), pagesId = alloc(), fontId = alloc(), cmapId = alloc();
+            const pageIds = pageDataUrls.map(() => { const p = alloc(), im = alloc(), ct = alloc(); return { p, im, ct }; });
+            obj(catalogId, `<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+            obj(pagesId, `<< /Type /Pages /Kids [${pageIds.map(x => x.p + ' 0 R').join(' ')}] /Count ${pageDataUrls.length} >>`);
+            const widths = new Array(224).fill(500).join(' ');
+            obj(fontId, `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [129 /uni20BA 208 /Gbreve 221 /Idotaccent 222 /Scedilla 240 /gbreve 253 /dotlessi 254 /scedilla] >> /FirstChar 32 /LastChar 255 /Widths [${widths}] /ToUnicode ${cmapId} 0 R >>`);
+            const cm = __pdfToUnicodeCMap();
+            obj(cmapId, `<< /Length ${cm.length} >> stream\n${cm}\nendstream`);
 
             pageDataUrls.forEach((dataUrl, i) => {
-                const pageId = 3 + i * 3;
-                const imgId = 4 + i * 3;
-                const contId = 5 + i * 3;
+                const ids = pageIds[i];
                 const binStr = atob(dataUrl.split(',')[1]);
                 const imgBytes = new Uint8Array(binStr.length);
                 for (let k = 0; k < binStr.length; k++) imgBytes[k] = binStr.charCodeAt(k);
-
-                offsets[pageId] = byteLen;
-                pushStr(`${pageId} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfW} ${pdfH}] /Resources << /XObject << /Im${i} ${imgId} 0 R >> >> /Contents ${contId} 0 R >> endobj\n`);
-
-                offsets[imgId] = byteLen;
-                pushStr(`${imgId} 0 obj << /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >> stream\n`);
+                obj(ids.p, `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pdfW} ${pdfH}] /Resources << /XObject << /Im${i} ${ids.im} 0 R >> /Font << /F1 ${fontId} 0 R >> >> /Contents ${ids.ct} 0 R >>`);
+                offsets[ids.im] = byteLen;
+                pushStr(`${ids.im} 0 obj << /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >> stream\n`);
                 pushBytes(imgBytes);
                 pushStr('\nendstream endobj\n');
-
-                const streamStr = `q ${pdfW} 0 0 ${pdfH} 0 0 cm /Im${i} Do Q`;
-                offsets[contId] = byteLen;
-                pushStr(`${contId} 0 obj << /Length ${streamStr.length} >> stream\n${streamStr}\nendstream endobj\n`);
+                let stream = `q ${pdfW} 0 0 ${pdfH} 0 0 cm /Im${i} Do Q\n`;
+                const runs = pageTexts[i] || [];
+                if (runs.length) {
+                    const kx = pdfW / W, ky = pdfH / H;
+                    stream += 'BT 3 Tr\n';
+                    runs.forEach(r => {
+                        const enc = __pdfEncodeText(r.t);
+                        if (!enc.n) return;
+                        const fs = Math.max(1, r.fs * ky);
+                        const natural = enc.n * 0.5 * fs;
+                        const tw = Math.max(0.5, r.w * kx);
+                        const tz = Math.min(1000, Math.max(1, 100 * tw / natural));
+                        stream += `/F1 ${f2(fs)} Tf ${f2(tz)} Tz 1 0 0 1 ${f2(r.x * kx)} ${f2(pdfH - r.y * ky)} Tm (${enc.str}) Tj\n`;
+                    });
+                    stream += 'ET';
+                }
+                obj(ids.ct, `<< /Length ${stream.length} >> stream\n${stream}\nendstream`);
             });
 
-            const totalObjs = 2 + pageDataUrls.length * 3;
+            const total = nextId - 1;
             const xrefStart = byteLen;
-            pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
-            for (let id = 1; id <= totalObjs; id++) {
-                pushStr(String(offsets[id]).padStart(10, '0') + ' 00000 n \n');
-            }
-            pushStr(`trailer << /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
-
+            pushStr(`xref\n0 ${total + 1}\n0000000000 65535 f \n`);
+            for (let id = 1; id <= total; id++) pushStr(String(offsets[id]).padStart(10, '0') + ' 00000 n \n');
+            pushStr(`trailer << /Size ${total + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
             return new Blob(parts, { type: 'application/pdf' });
         }
 
