@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.16</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.17</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -3491,6 +3491,13 @@
 
         // ---------- Bir kerelik: proje kayıtlarını kasa hareketlerine göre eşitleme (kasa esas alınır) ----------
 
+
+
+
+
+
+        // ---------- Proje ekstreleri: cari ekstresiyle aynı çıktı düzeni ----------
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4065,7 +4072,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.16';
+        const APP_VERSION = '2027.4.17';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -8273,6 +8280,34 @@
             if (btn) btn.textContent = '✅ Kasaya Göre Düzelt';
         }
 
+        function _prjItemOfSh(sh) {
+            const stk = db.stoklar.find(s => s.id === sh.stokId);
+            return { ad: stk ? stk.ad : sh.stokId, miktar: sh.miktar, birim: stk ? stk.birim : '', fiyat: sh.birimFiyat, toplam: (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0) };
+        }
+
+        function _prjSubTableHtml(items, colspan) {
+            if (!items || !items.length) return '';
+            const subRows = items.map(it => `<tr><td>${escHtml(it.ad)}</td><td class="text-right">${it.miktar}</td><td>${escHtml(it.birim)}</td><td class="text-right">${fmtMoney(it.fiyat)}</td><td class="text-right font-bold">${fmtMoney(it.toplam)}</td></tr>`).join('');
+            return `<tr class="sub-wrap-row"><td colspan="${colspan}"><table class="erp-sub"><thead><tr><th>Stok / Malzeme Adı</th><th class="text-right">Miktar</th><th>Birim</th><th class="text-right">Birim Fiyat</th><th class="text-right">Satır Toplamı</th></tr></thead><tbody>${subRows}</tbody></table></td></tr>`;
+        }
+
+        function _prjBaslikAd() {
+            if (selectedProjeFilterId === 'ALL') return 'TÜM PROJELER';
+            const p = db.projeler.find(x => x.id === selectedProjeFilterId);
+            return p ? p.ad : selectedProjeFilterId;
+        }
+
+        function _prjFiltreSatiri() {
+            const fPo = window._filters.projeOzet;
+            const p = selectedProjeFilterId !== 'ALL' ? db.projeler.find(x => x.id === selectedProjeFilterId) : null;
+            const c = selectedProjeCariFilter !== 'ALL' ? db.cariler.find(x => x.id === selectedProjeCariFilter) : null;
+            const parts = [`<strong>Proje / Şantiye:</strong> ${p ? escHtml(p.ad) + ' (' + escHtml(p.kod || p.id) + ')' : 'Tüm Projeler'}`];
+            if (c) parts.push(`<strong>Cari / Taşeron:</strong> ${escHtml(c.unvan)}`);
+            parts.push(`<strong>Dönem:</strong> ${fPo.start ? fmtDateTR(fPo.start) : 'Başlangıç'} - ${fPo.end ? fmtDateTR(fPo.end) : 'Bugün'}`);
+            if (fPo.q) parts.push(`<strong>Arama:</strong> ${escHtml(fPo.q)}`);
+            return parts.join(' | ');
+        }
+
         // ============================================================
         // 3. KULLANICI GİRİŞİ, YETKİLENDİRME VE SİSTEMDEN ÇIKIŞ
         // ============================================================
@@ -11707,7 +11742,8 @@
                         <div class="panel-title">
                             <span>📦 PROJE / ŞANTİYE GELEN VE GİDEN MALZEME EKSTRESİ (${shList.length} Hareket)</span>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printProjeMalzemeEkstre()">🖨️ Malzeme Ekstresini Yazdır / PDF</button>
+                                <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printProjeMalzemeEkstre(false)">🖨️ Malzeme Ekstresini Yazdır / PDF</button>
+                                <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printProjeMalzemeEkstre(true)">📄 Detaylı Malzeme Ekstresi PDF</button>
                             </div>
                         </div>
                         <div class="form-grid" style="margin-bottom:8px;">
@@ -15517,7 +15553,7 @@ function editPersonelModal(prsId) {
             triggerPrintHtml('TOPLU ÜRÜN BARKOD ETİKET LİSTESİ', `<div class="barcode-grid">${cards}</div>`, false);
         }
 
-        function printProjeMalzemeEkstre() {
+        function printProjeMalzemeEkstre(detailed = false) {
             const fPo = window._filters.projeOzet;
             const shList = db.stokHareketleri.filter(sh => {
                 if (!sh.projeId) return false;
@@ -15528,19 +15564,31 @@ function editPersonelModal(prsId) {
                 const c = db.cariler.find(x => x.id === sh.cariId);
                 const s = db.stoklar.find(x => x.id === sh.stokId);
                 return matchesKeyword(fPo.q, sh.belgeNo, sh.aciklama, p?.kod, p?.ad, c?.unvan, s?.ad, String(sh.miktar ?? ''), _srchTutar(sh.birimFiyat), _srchTutar((Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0)));
-            });
-            let topGiris = 0, topCikis = 0;
-            const rows = shList.map(sh => {
-                const p = db.projeler.find(x => x.id === sh.projeId);
-                const c = db.cariler.find(x => x.id === sh.cariId);
-                const s = db.stoklar.find(x => x.id === sh.stokId);
+            }).slice().sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)));
+            const groups = [], gMap = new Map();
+            shList.forEach(sh => {
+                const key = `${sh.projeId}|${sh.tarih}|${sh.belgeNo}|${sh.tip}|${sh.cariId || ''}|${sh.isIade ? 1 : 0}`;
                 const tot = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
-                if (sh.tip === 'GIRIS') topGiris += tot; else topCikis += tot;
-                const yonTxt = sh.isIade ? (sh.tip === 'GIRIS' ? 'Satış İadesi (Giriş)' : 'Alış İadesi (Çıkış)') : (sh.tip === 'GIRIS' ? 'Gelen Malzeme (Giriş)' : 'Giden Malzeme (Çıkış)');
-                return `<tr class="parent-row ${sh.tip === 'GIRIS' ? 'row-stok-giris' : 'row-stok-cikis'}"><td style="white-space:nowrap;">${escHtml(fmtDateTR(sh.tarih))}</td><td>${escHtml(sh.belgeNo)}</td><td><span class="badge-prj">${escHtml(p ? p.ad : sh.projeId)}</span></td><td>${yonTxt}</td><td class="font-bold">${escHtml(s ? s.ad : sh.stokId)}</td><td>${escHtml(c ? c.unvan : '-')}</td><td class="text-right font-bold">${sh.miktar} ${escHtml(s ? s.birim : '')}</td><td class="text-right">${fmtMoney(sh.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(tot)}</td></tr>`;
+                if (gMap.has(key)) { const g = gMap.get(key); if (sh.tip === 'GIRIS') g.giris += tot; else g.cikis += tot; g.items.push(_prjItemOfSh(sh)); return; }
+                const tur = sh.isIade ? (sh.tip === 'GIRIS' ? 'Satış İadesi (Giriş)' : 'Alış İadesi (Çıkış)') : (sh.tip === 'GIRIS' ? 'Gelen Malzeme (Giriş)' : 'Giden Malzeme (Çıkış)');
+                const g = { tarih: sh.tarih, tur, belgeNo: sh.belgeNo || '', aciklama: sh.aciklama || '', projeId: sh.projeId, cariId: sh.cariId || '', giris: sh.tip === 'GIRIS' ? tot : 0, cikis: sh.tip === 'GIRIS' ? 0 : tot, items: [_prjItemOfSh(sh)] };
+                gMap.set(key, g); groups.push(g);
+            });
+            const showProje = selectedProjeFilterId === 'ALL';
+            const colspan = 7 + (showProje ? 1 : 0) + (detailed ? 1 : 0);
+            let run = 0, topGiris = 0, topCikis = 0;
+            const rowsHtml = groups.map(g => {
+                run += g.giris + g.cikis; topGiris += g.giris; topCikis += g.cikis;
+                const p = db.projeler.find(x => x.id === g.projeId);
+                const c = db.cariler.find(x => x.id === g.cariId);
+                const prjTd = showProje ? `<td>${p ? `<span class="badge-prj">${escHtml(p.ad)}</span>` : '-'}</td>` : '';
+                const detTds = detailed ? `<td>${escHtml(c ? c.unvan : '-')}</td>` : '';
+                return `<tr class="parent-row"><td>${escHtml(g.tur)}</td><td style="white-space:nowrap;">${escHtml(fmtDateTR(g.tarih))}</td><td>${escHtml(g.belgeNo || '-')}</td>${prjTd}${detTds}<td>${escHtml(g.aciklama || '-')}</td><td class="text-right amt-pos">${g.giris > 0 ? fmtMoney(g.giris) : '-'}</td><td class="text-right amt-neg">${g.cikis > 0 ? fmtMoney(g.cikis) : '-'}</td><td class="text-right font-bold">${fmtMoney(run)}</td></tr>` + _prjSubTableHtml(g.items, colspan);
             }).join('');
-            const footer = `<div class="tot-footer"><span>PROJE MALZEME ÖZETİ (${shList.length} Hareket)</span><span>Gelen: ${fmtMoney(topGiris)} &nbsp;|&nbsp; Giden: ${fmtMoney(topCikis)}</span></div>`;
-            triggerPrintHtml('PROJE / ŞANTİYE GELEN & GİDEN MALZEME EKSTRESİ', `<table class="erp-main"><thead><tr><th>Tarih</th><th>Fiş No</th><th>Proje / Şantiye</th><th>Yön</th><th>Malzeme</th><th>İlgili Cari</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
+            const info = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;">${_prjFiltreSatiri()} | <strong>Gelen Malzeme:</strong> ${fmtMoney(topGiris)} | <strong>Giden Malzeme:</strong> ${fmtMoney(topCikis)} | <strong>Toplam:</strong> ${fmtMoney(topGiris + topCikis)}</div>`;
+            const extraTh = (showProje ? '<th>Proje / Şantiye</th>' : '') + (detailed ? '<th>Cari</th>' : '');
+            const footer = `<div class="tot-footer"><span>LİSTELENEN MALZEME HAREKETİ TOPLAMI (${groups.length} Fiş)</span><span>Gelen: ${fmtMoney(topGiris)} &nbsp;|&nbsp; Giden: ${fmtMoney(topCikis)} &nbsp;|&nbsp; Toplam: ${fmtMoney(topGiris + topCikis)}</span></div>`;
+            triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}PROJE MALZEME GİRİŞ / ÇIKIŞ EKSTRESİ - ${_prjBaslikAd()}`, `${info}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Fiş No</th>${extraTh}<th>Açıklama</th><th class="text-right">Gelen (Giriş)</th><th class="text-right">Giden (Çıkış)</th><th class="text-right">Yürüyen Toplam</th></tr></thead><tbody>${rowsHtml || `<tr><td colspan="${colspan}">Kayıt bulunamadı.</td></tr>`}</tbody></table>${footer}`, false);
         }
 
         function printProjeEkstre(detailed = false) {
@@ -15555,22 +15603,58 @@ function editPersonelModal(prsId) {
                 const p = db.projeler.find(x => x.id === pg.projeId);
                 const c = db.cariler.find(x => x.id === pg.cariId);
                 return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan, _srchTutar(pg.tutar), pg.kasaId ? _srchKasa(pg.kasaId) : '');
-            });
-            let topGelir = 0, topGider = 0;
-            const rows = filtered.map(pg => {
-                const p = db.projeler.find(x => x.id === pg.projeId);
-                const c = db.cariler.find(x => x.id === pg.cariId);
+            }).slice().sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)));
+            const groups = [], gMap = new Map();
+            filtered.forEach(pg => {
                 const yon = pg.yon || 'GIDER';
-                const amt = Number(pg.tutar) || 0;
-                if (yon === 'GELIR') topGelir += amt; else topGider += amt;
-                const kasaObj = pg.kasaRefId ? db.kasaHareketleri.find(kh => kh.id === pg.kasaRefId) : null;
-                const kasaAd = kasaObj ? (db.kasalar.find(k => k.id === kasaObj.kasaId)?.ad || kasaObj.kasaId) : (pg.stokRefId ? 'Stok Hareketi' : '-');
-                const extraCols = detailed ? `<td>${escHtml(p?.kod || '-')}</td><td>${escHtml(kasaAd)}</td>` : '';
-                return `<tr class="parent-row"><td style="white-space:nowrap;">${escHtml(fmtDateTR(pg.tarih))}</td>${extraCols}<td><span class="badge-prj">${escHtml(p?p.ad:pg.projeId)}</span></td><td>${yon==='GELIR'?'GELİR (+)':'GİDER (-)'}</td><td>${escHtml(pg.kategori)}</td><td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(pg.aciklama)}</td><td class="text-right font-bold ${yon==='GELIR'?'amt-pos':'amt-neg'}">${yon==='GELIR'?'+':'-'}${fmtMoney(amt)}</td></tr>`;
+                const tutar = Number(pg.tutar) || 0;
+                const kh = pg.kasaRefId ? db.kasaHareketleri.find(x => x.id === pg.kasaRefId) : null;
+                const sh = pg.stokRefId ? db.stokHareketleri.find(x => x.id === pg.stokRefId) : null;
+                const f = pg.faturaRef ? (db.faturalar || []).find(x => x.id === pg.faturaRef) : null;
+                let tur, belgeNo = '', aciklama = '', items = [], kasaId = pg.kasaId || '';
+                if (sh) {
+                    tur = sh.tip === 'GIRIS' ? 'Malzeme Alışı (Stok Giriş)' : 'Malzeme Sevkiyatı (Stok Çıkış)';
+                    belgeNo = sh.belgeNo || ''; aciklama = sh.aciklama || ''; items = [_prjItemOfSh(sh)];
+                } else if (f) {
+                    tur = typeof faturaTurLabel === 'function' ? faturaTurLabel(f.tip) : (yon === 'GELIR' ? 'Satış Faturası' : 'Alış Faturası');
+                    belgeNo = f.belgeNo || ''; aciklama = f.aciklama || '';
+                    items = (f.kalemler || []).map(k => ({ ad: k.ad, miktar: k.miktar, birim: k.birim, fiyat: k.fiyat, toplam: (Number(k.miktar) || 0) * (Number(k.fiyat) || 0) }));
+                } else if (kh) {
+                    tur = `${kh.tip === 'GIRIS' ? 'Tahsilat' : 'Ödeme'} (${kh.odemeTuru || 'Nakit'})`;
+                    belgeNo = kh.belgeNo || ''; aciklama = khAciklama(kh); kasaId = kh.kasaId || kasaId;
+                    if (pg.kategori && !/^Kasa (Ödemesi|İşlemi)|^Müşteri Hakediş \/ Tahsilat Geliri$/.test(pg.kategori) && pg.kategori !== kh.odemeTuru) aciklama = [pg.kategori, aciklama].filter(Boolean).join(' · ');
+                } else {
+                    tur = pg.kategori || (yon === 'GELIR' ? 'Proje Geliri' : 'Proje Gideri');
+                    aciklama = pg.aciklama || '';
+                }
+                const key = sh ? `S|${pg.projeId}|${pg.tarih}|${belgeNo}|${sh.tip}|${pg.cariId || ''}` : '';
+                if (key && gMap.has(key)) {
+                    const g = gMap.get(key);
+                    g.gider += yon === 'GIDER' ? tutar : 0; g.gelir += yon === 'GELIR' ? tutar : 0; g.items.push(...items);
+                    return;
+                }
+                const g = { tarih: pg.tarih, tur, belgeNo, aciklama, items, projeId: pg.projeId, cariId: pg.cariId || '', kasaId, gider: yon === 'GIDER' ? tutar : 0, gelir: yon === 'GELIR' ? tutar : 0 };
+                if (key) gMap.set(key, g);
+                groups.push(g);
+            });
+            const showProje = selectedProjeFilterId === 'ALL';
+            const colspan = 7 + (showProje ? 1 : 0) + (detailed ? 2 : 0);
+            let run = 0, topGelir = 0, topGider = 0;
+            const rowsHtml = groups.map(g => {
+                run += g.gelir - g.gider; topGelir += g.gelir; topGider += g.gider;
+                const p = db.projeler.find(x => x.id === g.projeId);
+                const c = db.cariler.find(x => x.id === g.cariId);
+                const kName = g.kasaId ? (db.kasalar.find(k => k.id === g.kasaId)?.ad || g.kasaId) : (g.items.length ? 'Stok Hareketi' : '-');
+                const prjTd = showProje ? `<td>${p ? `<span class="badge-prj">${escHtml(p.ad)}</span>` : '-'}</td>` : '';
+                const detTds = detailed ? `<td>${escHtml(kName)}</td><td>${escHtml(c ? c.unvan : '-')}</td>` : '';
+                return `<tr class="parent-row"><td>${escHtml(g.tur)}</td><td style="white-space:nowrap;">${escHtml(fmtDateTR(g.tarih))}</td><td>${escHtml(g.belgeNo || '-')}</td>${prjTd}${detTds}<td>${escHtml(g.aciklama || '-')}</td><td class="text-right amt-neg">${g.gider > 0 ? fmtMoney(g.gider) : '-'}</td><td class="text-right amt-pos">${g.gelir > 0 ? fmtMoney(g.gelir) : '-'}</td><td class="text-right font-bold">${fmtMoney(run)}</td></tr>` + _prjSubTableHtml(g.items, colspan);
             }).join('');
-            const extraTh = detailed ? '<th>Proje Kodu</th><th>Kaynak (Kasa / Stok)</th>' : '';
-            const footer = `<div class="tot-footer"><span>PROJE GENEL ÖZETİ (${filtered.length} Kayıt · ${prjMalzemeEtiket()})</span><span>Gelir: +${fmtMoney(topGelir)} &nbsp;|&nbsp; Gider: -${fmtMoney(topGider)} &nbsp;|&nbsp; Net: ${fmtMoney(topGelir - topGider)}</span></div>`;
-            triggerPrintHtml((detailed ? 'DETAYLI PROJE & TAŞERON GELİR-GİDER EKSTRESİ' : 'PROJE & TAŞERON GELİR-GİDER EKSTRESİ') + (prjMalzemeHaric() ? ' (MALZEME HARİÇ)' : ''), `<table class="erp-main"><thead><tr><th>Tarih</th>${extraTh}<th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
+            const net = topGelir - topGider;
+            const info = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;">${_prjFiltreSatiri()} | <strong>Toplam Gelir:</strong> ${fmtMoney(topGelir)} | <strong>Toplam Gider:</strong> ${fmtMoney(topGider)} | <strong>Net Kâr / Zarar:</strong> ${fmtMoney(net)} | ${prjMalzemeEtiket()}</div>`;
+            const extraTh = (showProje ? '<th>Proje / Şantiye</th>' : '') + (detailed ? '<th>Kasa</th><th>Cari / Taşeron</th>' : '');
+            const footer = `<div class="tot-footer"><span>LİSTELENEN HAREKET TOPLAMI (${groups.length} İşlem)</span><span>Gider: ${fmtMoney(topGider)} &nbsp;|&nbsp; Gelir: ${fmtMoney(topGelir)} &nbsp;|&nbsp; Net: ${fmtMoney(net)}</span></div>`;
+            const title = `${detailed ? 'DETAYLI ' : ''}PROJE GELİR-GİDER & TAŞERON EKSTRESİ - ${_prjBaslikAd()}${prjMalzemeHaric() ? ' (MALZEME HARİÇ)' : ''}`;
+            triggerPrintHtml(title, `${info}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th>${extraTh}<th>Açıklama</th><th class="text-right">Gider</th><th class="text-right">Gelir</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rowsHtml || `<tr><td colspan="${colspan}">Kayıt bulunamadı.</td></tr>`}</tbody></table>${footer}`, false);
         }
 
         function printTeklifBelge(id) {
