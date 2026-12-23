@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.13</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.16</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -3465,6 +3465,32 @@
 
         // ---------- Proje ekstresi: malzeme maliyeti dahil / hariç ----------
 
+
+
+
+        // ---------- Filtre alanından Tab ile çıkınca sayfa yenilense de imleç sıradaki alana geçer ----------
+        document.addEventListener('blur', function (ev) {
+            try {
+                const ws = document.getElementById('workspace');
+                const t = ev.target, r = ev.relatedTarget;
+                if (!ws || !t || !t.closest || !ws.contains(t) || !r || !ws.contains(r) || !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(r.tagName)) return;
+                const list = Array.from(ws.querySelectorAll('input, select, textarea, button'));
+                window._asyPendingFocus = { i: list.indexOf(r), id: r.id || '', t: Date.now() };
+            } catch (e) {}
+        }, true);
+
+
+        // ---------- Kullanıcı adı (giriş adı) değiştirme ----------
+
+
+        // ---------- Aramada tutar, proje kodu / adı ve kasa adı da bulunsun ----------
+
+
+
+
+
+        // ---------- Bir kerelik: proje kayıtlarını kasa hareketlerine göre eşitleme (kasa esas alınır) ----------
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4039,7 +4065,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.13';
+        const APP_VERSION = '2027.4.16';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -5874,7 +5900,7 @@
                 if (f.tip !== 'ALL' && x.tip !== f.tip) return false;
                 if (!matchesDateRange(x.tarih, f.start, f.end)) return false;
                 const c = db.cariler.find(cc => cc.id === x.cariId);
-                return matchesKeyword(f.q, x.belgeNo, x.aciklama, c?.unvan, ...(x.kalemler || []).map(k => k.ad));
+                return matchesKeyword(f.q, x.belgeNo, x.aciklama, c?.unvan, ...(x.kalemler || []).map(k => k.ad), x.projeId ? _srchProje(x.projeId) : '', _srchTutar(x.genelToplam), _srchTutar(x.araToplamNet));
             }).slice().sort((a, b) => String(b.tarih).localeCompare(String(a.tarih)));
             let topNet = 0, topKdv = 0, topGen = 0;
             const rows = list.map(x => {
@@ -5904,8 +5930,8 @@
                         <div class="form-group" style="flex:2;"><label>🔍 Fatura Ara (No, Cari, Kalem)</label><input type="text" class="win-input" value="${escHtml(f.q)}" oninput="_faturaListeFiltre.q=this.value; liveSearchUpdate(()=>openModule('fatura','liste'))"></div>
                         <div class="form-group"><label>Tür</label><select class="win-select" onchange="_faturaListeFiltre.tip=this.value; openModule('fatura','liste')">
                             ${[['ALL', 'Tümü'], ['SATIS', 'Satış'], ['ALIS', 'Alış'], ['SATIS_IADE', 'Satış İade'], ['ALIS_IADE', 'Alış İade']].map(o => `<option value="${o[0]}" ${f.tip === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
-                        <div class="form-group"><label>Başlangıç</label><input type="date" class="win-input" value="${escHtml(f.start)}" onchange="_faturaListeFiltre.start=this.value; openModule('fatura','liste')"></div>
-                        <div class="form-group"><label>Bitiş</label><input type="date" class="win-input" value="${escHtml(f.end)}" onchange="_faturaListeFiltre.end=this.value; openModule('fatura','liste')"></div>
+                        <div class="form-group"><label>Başlangıç</label><input type="date" class="win-input" value="${escHtml(f.start)}" onblur="if(_faturaListeFiltre.start!==this.value){_faturaListeFiltre.start=this.value; openModule('fatura','liste');}"></div>
+                        <div class="form-group"><label>Bitiş</label><input type="date" class="win-input" value="${escHtml(f.end)}" onblur="if(_faturaListeFiltre.end!==this.value){_faturaListeFiltre.end=this.value; openModule('fatura','liste');}"></div>
                         <button type="button" class="win-btn win-btn-sm" onclick="_faturaListeFiltre={q:'',tip:'ALL',start:'',end:''}; openModule('fatura','liste')">🧹 Temizle</button>
                         <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportFaturaListeExcel()">📊 Excel</button>
                     </div>
@@ -6175,8 +6201,8 @@
             let body = '';
             const periodBar = (fn) => `
                 <div class="filter-toolbar">
-                    <div class="form-group"><label>Başlangıç</label><input type="date" class="win-input" value="${escHtml(_rpr.start)}" onchange="_rpr.start=this.value; openModule('rapor','${tab}')"></div>
-                    <div class="form-group"><label>Bitiş</label><input type="date" class="win-input" value="${escHtml(_rpr.end)}" onchange="_rpr.end=this.value; openModule('rapor','${tab}')"></div>
+                    <div class="form-group"><label>Başlangıç</label><input type="date" class="win-input" value="${escHtml(_rpr.start)}" onblur="if(_rpr.start!==this.value){_rpr.start=this.value; openModule('rapor','${tab}');}"></div>
+                    <div class="form-group"><label>Bitiş</label><input type="date" class="win-input" value="${escHtml(_rpr.end)}" onblur="if(_rpr.end!==this.value){_rpr.end=this.value; openModule('rapor','${tab}');}"></div>
                     <button type="button" class="win-btn win-btn-sm" onclick="const n=new Date(); _rpr.start=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-01'; _rpr.end=todayStr(); openModule('rapor','${tab}')">Bu Ay</button>
                     <button type="button" class="win-btn win-btn-sm" onclick="_rpr.start=new Date().getFullYear()+'-01-01'; _rpr.end=todayStr(); openModule('rapor','${tab}')">Bu Yıl</button>
                     <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="${fn}">🖨️ Yazdır / PDF</button>
@@ -6194,7 +6220,7 @@
             } else if (tab === 'babs') {
                 const limit = Number(db.ayarlar && db.ayarlar.baBsLimit) || 5000;
                 body = `<div class="panel-box"><div class="filter-toolbar">
-                    <div class="form-group"><label>Dönem (Ay)</label><input type="month" class="win-input" value="${escHtml(_rpr.ay)}" onchange="_rpr.ay=this.value; openModule('rapor','babs')"></div>
+                    <div class="form-group"><label>Dönem (Ay)</label><input type="month" class="win-input" value="${escHtml(_rpr.ay)}" onblur="if(_rpr.ay!==this.value){_rpr.ay=this.value; openModule('rapor','babs');}"></div>
                     <div class="form-group"><label>Bildirim Limiti (KDV Hariç ₺)</label><input type="number" class="win-input" value="${limit}" onchange="if(!db.ayarlar) db.ayarlar={}; db.ayarlar.baBsLimit=Number(this.value)||5000; saveDB(); openModule('rapor','babs')"></div>
                     <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printRapor('babs')">🖨️ Yazdır / PDF</button></div>
                     <p style="font-size:11px; color:#92400e; margin-bottom:8px;">⚠️ Limit tutarı mevzuata göre değişebilir; güncel limiti mali müşavirinizle teyit ediniz. Rapor yalnızca bu programa girilen faturalardan hazırlanır.</p>
@@ -6206,7 +6232,7 @@
                 const bak = c ? cariBakiyeTarihte(c.id, _rpr.mutTarih) : 0;
                 body = `<div class="panel-box"><div class="form-grid">
                     <div class="form-group"><label>Cari</label>${buildSmartCombo('rprMutCari', cariItems, _rpr.cariId, 'Cari seçin...', "_rpr.cariId=value; openModule('rapor','mutabakat');")}</div>
-                    <div class="form-group"><label>Mutabakat Tarihi</label><input type="date" class="win-input" value="${escHtml(_rpr.mutTarih)}" onchange="_rpr.mutTarih=this.value; openModule('rapor','mutabakat')"></div>
+                    <div class="form-group"><label>Mutabakat Tarihi</label><input type="date" class="win-input" value="${escHtml(_rpr.mutTarih)}" onblur="if(_rpr.mutTarih!==this.value){_rpr.mutTarih=this.value; openModule('rapor','mutabakat');}"></div>
                     <div class="stat-box amber"><div class="stat-label">${escHtml(fmtDateTR(_rpr.mutTarih))} İTİBARIYLA BAKİYE</div><div class="stat-val">${fmtMoney(Math.abs(bak))} ${bak > 0 ? '(Bize Borçlu)' : bak < 0 ? '(Bizden Alacaklı)' : ''}</div></div>
                     </div><div style="margin-top:10px;"><button type="button" class="win-btn win-btn-primary" onclick="printMutabakat()" ${c ? '' : 'disabled'}>🖨️ Mutabakat Mektubu Yazdır / PDF</button></div></div>`;
             } else if (tab === 'stokdeger') {
@@ -8117,6 +8143,136 @@
 
         function prjMalzemeEtiket() { return prjMalzemeHaric() ? 'Malzeme maliyeti hariç' : 'Malzeme maliyeti dahil'; }
 
+        function restorePendingFocus() {
+            const pf = window._asyPendingFocus;
+            if (!pf || Date.now() - pf.t > 600) return;
+            window._asyPendingFocus = null;
+            setTimeout(() => {
+                try {
+                    const a = document.activeElement;
+                    if (a && a !== document.body && document.contains(a) && a.closest && a.closest('#workspace')) return;
+                    let el = pf.id ? document.getElementById(pf.id) : null;
+                    if (!el && pf.i >= 0) el = Array.from(document.querySelectorAll('#workspace input, #workspace select, #workspace textarea, #workspace button'))[pf.i];
+                    if (el) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+                } catch (e) {}
+            }, 0);
+        }
+
+        function renameUsername(u, yeni) {
+            const eski = u.username;
+            if (yeni === eski) return true;
+            if (eski === 'admin') return 'Ana yönetici hesabının giriş adı değiştirilemez. Ad Soyad alanını değiştirebilirsiniz.';
+            if (!/^[a-zA-Z0-9._-]{2,30}$/.test(yeni)) return 'Kullanıcı adı yalnızca harf (Türkçe karakter olmadan), rakam, nokta, alt çizgi ve tire içerebilir (2-30 karakter).';
+            if (yeni.toLowerCase() === 'admin') return '"admin" adı ana yönetici hesabına ayrılmıştır.';
+            if (db.kullanicilar.some(x => x.id !== u.id && String(x.username).toLowerCase() === yeni.toLowerCase())) return 'Bu kullanıcı adı başka bir kullanıcıda kullanılıyor.';
+            u.username = yeni;
+            // Kullanıcının girdiği kayıtlar ona ait kalsın (düzenleme / silme yetkisi bozulmasın)
+            let n = 0;
+            (typeof SYNC_COLLS !== 'undefined' ? SYNC_COLLS : []).forEach(c => {
+                if (c === 'kullanicilar' || c === 'islemLoglari' || !Array.isArray(db[c])) return;
+                db[c].forEach(r => {
+                    if (r && r.kullanici === eski) { r.kullanici = yeni; n++; }
+                    if (c === 'onayBekleyenTalepler' && r && r.talepEden === eski) r.talepEden = yeni;
+                });
+            });
+            addAuditLog('Kullanıcı Adı Değiştirildi', `${u.adSoyad}: ${eski} → ${yeni} (${n} kayıt sahipliği taşındı)`);
+            return true;
+        }
+
+        function _srchTutar(v) {
+            const n = Number(v);
+            if (!isFinite(n) || n === 0) return '';
+            const a = Math.abs(n);
+            const tr2 = a.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const tr0 = a.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+            const raw = String(Math.round(a * 100) / 100);
+            return [tr2, tr0, raw, raw.replace('.', ','), a.toFixed(2), a.toFixed(2).replace('.', ',')].join(' ');
+        }
+
+        function _srchProje(id) { const p = (db.projeler || []).find(x => x.id === id); return p ? `${p.kod || ''} ${p.ad || ''}` : (id || ''); }
+
+        function _srchKasa(id) { const k = (db.kasalar || []).find(x => x.id === id); return k ? `${k.id} ${k.ad || ''}` : (id || ''); }
+
+        function _srchCariTut(id) { try { const s = calcCariSummary(id); return [_srchTutar(s.borc), _srchTutar(s.alacak), _srchTutar(s.bakiye)].join(' '); } catch (e) { return ''; } }
+
+        function _pgAcikFromKh(kh) { return kh.aciklama ? `${kh.belgeNo} - ${kh.aciklama}` : (kh.belgeNo || ''); }
+
+        function hesaplaProjeKasaFarklari() {
+            const ops = [];
+            const khMap = new Map((db.kasaHareketleri || []).map(k => [k.id, k]));
+            const pgByKh = new Map();
+            (db.projeGiderleri || []).forEach(pg => { if (pg.kasaRefId) { if (!pgByKh.has(pg.kasaRefId)) pgByKh.set(pg.kasaRefId, []); pgByKh.get(pg.kasaRefId).push(pg); } });
+            (db.kasaHareketleri || []).forEach(kh => {
+                if (!kh.projeId || kh.virmanRef || kh.cariVirmanRef || kh.faturaRef) return;
+                const list = pgByKh.get(kh.id) || [];
+                const yon = kh.tip === 'GIRIS' ? 'GELIR' : 'GIDER';
+                const tutar = r2(cariTutar(kh));
+                if (!list.length) return; // bağlı proje kaydı hiç yoksa dokunulmaz (mükerrer gider oluşmasın)
+                const pg = list[0];
+                const fark = [];
+                if ((pg.tarih || '') !== (kh.tarih || '')) fark.push(['Tarih', fmtDateTR(pg.tarih), fmtDateTR(kh.tarih)]);
+                if (r2(pg.tutar) !== tutar) fark.push(['Tutar', fmtMoney(pg.tutar), fmtMoney(tutar)]);
+                if ((pg.projeId || '') !== (kh.projeId || '')) fark.push(['Proje', _srchProje(pg.projeId), _srchProje(kh.projeId)]);
+                if ((pg.cariId || '') !== (kh.cariId || '')) { const a = db.cariler.find(c => c.id === pg.cariId), b = db.cariler.find(c => c.id === kh.cariId); fark.push(['Cari', a ? a.unvan : '-', b ? b.unvan : '-']); }
+                if ((pg.yon || 'GIDER') !== yon) fark.push(['Yön', pg.yon || 'GIDER', yon]);
+                if (fark.length) ops.push({ t: 'duzelt', kh, pg, fark, tutar, yon });
+                list.slice(1).forEach(d => { if (r2(d.tutar) === r2(pg.tutar) && d.tarih === pg.tarih) ops.push({ t: 'mukerrer', kh, pg: d }); });
+            });
+            (db.projeGiderleri || []).forEach(pg => { if (pg.kasaRefId && !khMap.has(pg.kasaRefId)) ops.push({ t: 'sahipsiz', pg }); });
+            return ops;
+        }
+
+        function uygulaProjeKasaFarklari(ops) {
+            let n = 0;
+            const sil = new Set();
+            ops.forEach(o => {
+                if (o.t === 'ekle') {
+                    const id = 'PG-KS-' + o.kh.id;
+                    if (db.projeGiderleri.some(x => x.id === id)) return;
+                    db.projeGiderleri.push({ id, kasaRefId: o.kh.id, tarih: o.kh.tarih, projeId: o.kh.projeId, yon: o.yon, kategori: o.kh.odemeTuru || 'Kasa İşlemi', cariId: o.kh.cariId || '', kasaId: o.kh.kasaId || '', tutar: o.tutar, aciklama: _pgAcikFromKh(o.kh), kullanici: o.kh.kullanici || 'admin' });
+                    n++;
+                } else if (o.t === 'duzelt') {
+                    Object.assign(o.pg, { tarih: o.kh.tarih, tutar: o.tutar, projeId: o.kh.projeId, cariId: o.kh.cariId || '', kasaId: o.kh.kasaId || '', yon: o.yon, aciklama: _pgAcikFromKh(o.kh) });
+                    n++;
+                } else if (o.t === 'sahipsiz' || o.t === 'mukerrer') { sil.add(o.pg.id); n++; }
+            });
+            if (sil.size) db.projeGiderleri = db.projeGiderleri.filter(pg => !sil.has(pg.id));
+            return n;
+        }
+
+        function checkProjeKasaUyum(force) {
+            if (!currentUser || currentUser.rol !== 'Yönetici' || isAuditorReadOnly()) return;
+            if (!force && db.ayarlar && db.ayarlar.prjKasaEsitlemeV1) return;
+            const ops = hesaplaProjeKasaFarklari();
+            if (!ops.length) {
+                db.ayarlar = { ...(db.ayarlar || {}), prjKasaEsitlemeV1: todayStr() };
+                saveDB({ silentLog: true });
+                if (force) showToast('✅ Proje kayıtları kasa hareketleriyle zaten uyumlu.');
+                return;
+            }
+            const satir = o => {
+                if (o.t === 'duzelt') return `<tr><td>${escHtml(fmtDateTR(o.kh.tarih))}</td><td class="font-bold">${escHtml(o.kh.belgeNo)}</td><td>Düzeltilecek</td><td>${o.fark.map(f => `${escHtml(f[0])}: <span style="color:#b91c1c; text-decoration:line-through;">${escHtml(f[1])}</span> → <strong style="color:#15803d;">${escHtml(f[2])}</strong>`).join('<br>')}</td></tr>`;
+                if (o.t === 'ekle') return `<tr><td>${escHtml(fmtDateTR(o.kh.tarih))}</td><td class="font-bold">${escHtml(o.kh.belgeNo)}</td><td>Projeye eklenecek</td><td>${escHtml(_srchProje(o.kh.projeId))} · ${fmtMoney(o.tutar)}</td></tr>`;
+                if (o.t === 'mukerrer') return `<tr><td>${escHtml(fmtDateTR(o.pg.tarih))}</td><td class="font-bold">${escHtml(o.kh.belgeNo)}</td><td>Mükerrer kopya silinecek</td><td>${escHtml(o.pg.aciklama || '')} · ${fmtMoney(o.pg.tutar)}</td></tr>`;
+                return `<tr><td>${escHtml(fmtDateTR(o.pg.tarih))}</td><td class="font-bold">-</td><td>Kasada karşılığı yok, projeden silinecek</td><td>${escHtml(o.pg.aciklama || '')} · ${fmtMoney(o.pg.tutar)}</td></tr>`;
+            };
+            openEditModal('🔧 Proje Kayıtları Kasaya Göre Düzeltilecek',
+                `<div style="font-size:12.5px; margin-bottom:8px;">Eski sürümlerde kasada yapılan bazı düzeltmeler bağlı proje kayıtlarına geçmemiş. Kasa hareketleri esas alınarak aşağıdaki <strong>${ops.length}</strong> proje kaydı düzeltilecek. Kasa ve cari kayıtlarınıza dokunulmaz.</div>
+                <div class="table-wrap" style="max-height:340px; overflow:auto;"><table class="win-table"><thead><tr><th>Tarih</th><th>Belge</th><th>İşlem</th><th>Değişiklik</th></tr></thead><tbody>${ops.map(satir).join('')}</tbody></table></div>
+                <div style="font-size:11.5px; color:#64748b; margin-top:6px;">"Kapat" derseniz hiçbir şey değişmez; program bir sonraki açılışta tekrar sorar.</div>`,
+                function () {
+                    const n = uygulaProjeKasaFarklari(ops);
+                    db.ayarlar = { ...(db.ayarlar || {}), prjKasaEsitlemeV1: todayStr() };
+                    addAuditLog('Proje-Kasa Eşitleme', `${n} proje kaydı kasa hareketlerine göre düzeltildi.`);
+                    saveDB();
+                    closeEditModal();
+                    showToast(`✅ ${n} proje kaydı kasa hareketlerine göre düzeltildi.`);
+                    if (currentModule) openModule(currentModule, currentSubTab);
+                });
+            const btn = document.getElementById('editModalSaveBtn');
+            if (btn) btn.textContent = '✅ Kasaya Göre Düzelt';
+        }
+
         // ============================================================
         // 3. KULLANICI GİRİŞİ, YETKİLENDİRME VE SİSTEMDEN ÇIKIŞ
         // ============================================================
@@ -8773,6 +8929,7 @@
             window._asyLastView = null;
             currentModule = '';
             currentSubTab = '';
+            if (currentUser && window._prjKasaKontrolEdildi !== STORAGE_KEY) { window._prjKasaKontrolEdildi = STORAGE_KEY; setTimeout(() => { try { checkProjeKasaUyum(false); } catch (e) {} }, 1200); }
             document.querySelectorAll('#iconToolbar .tool-btn').forEach(b => b.classList.remove('active'));
 
             if (!db.notlar) db.notlar = { yapiskanNot: '', yapiskanNotList: [], gelecekOdemeler: '', gelecekOdemeList: [] };
@@ -9056,6 +9213,7 @@
                     return;
                 }
             } catch (e) {}
+            try { restorePendingFocus(); } catch (e) {}
             if (_scrollSnap) restoreWorkspaceScroll(_scrollSnap);
             else { const _w = document.getElementById('workspace'); if (_w) _w.scrollTop = 0; }
         };
@@ -9078,7 +9236,7 @@
                 const fCari = window._filters.cariListe;
                 const filteredCariler = db.cariler.filter(c => {
                     if (fCari.grup !== 'ALL' && c.tip !== fCari.grup) return false;
-                    return matchesKeyword(fCari.q, c.id, c.unvan, c.yetkili, c.telefon, c.vergiNo, c.adres);
+                    return matchesKeyword(fCari.q, c.id, c.unvan, c.yetkili, c.telefon, c.vergiNo, c.adres, _srchCariTut(c.id));
                 });
                 let topBorc = 0, topAlacak = 0, listBorcSum = 0, listAlacakSum = 0;
                 const rows = filteredCariler.map(c => {
@@ -9314,7 +9472,7 @@
                                 if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return;
                                 if (fCe.yon === 'BORC' && !(m.borc > 0)) return;
                                 if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return;
-                                if (!matchesKeyword(fCe.q, c.id, c.unvan, m.belgeNo, m.tur, m.aciklama)) return;
+                                if (!matchesKeyword(fCe.q, c.id, c.unvan, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '')) return;
                                 allMatchingMovs.push({ ...m, cariUnvan: c.unvan, cariId: c.id });
                             });
                         });
@@ -9431,7 +9589,7 @@
                         if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return false;
                         if (fCe.yon === 'BORC' && !(m.borc > 0)) return false;
                         if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return false;
-                        return matchesKeyword(fCe.q, m.belgeNo, m.tur, m.aciklama);
+                        return matchesKeyword(fCe.q, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '');
                     });
                     let filtBorc = 0, filtAlacak = 0;
                     movs.forEach(m => { filtBorc += m.borc; filtAlacak += m.alacak; });
@@ -10015,7 +10173,7 @@
                     const cObj = db.cariler.find(c => c.id === kh.cariId);
                     const pObj = db.projeler.find(p => p.id === kh.projeId);
                     const kObj = db.kasalar.find(k => k.id === kh.kasaId);
-                    return matchesKeyword(fKr.q, kh.belgeNo, kh.aciklama, kh.odemeTuru, cObj?.unvan, pObj?.kod, pObj?.ad, kObj?.ad);
+                    return matchesKeyword(fKr.q, kh.belgeNo, kh.aciklama, kh.odemeTuru, cObj?.unvan, pObj?.kod, pObj?.ad, kObj?.ad, _srchTutar(kh.tutar), _srchTutar(kh.tutarTL));
                 }).sort((a, b) => a.tarih.localeCompare(b.tarih));
 
                 let acilisTop = 0;
@@ -10565,7 +10723,7 @@
                 const filteredStoklar = db.stoklar.filter(s => {
                     if (fSk.durum !== 'ALL' && (s.durum || 'Aktif') !== fSk.durum) return false;
                     if (fSk.sadeceKritik && !((Number(s.miktar) || 0) <= (Number(s.kritikStok) || 0))) return false;
-                    return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim);
+                    return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim, _srchTutar(s.alisFiyat), _srchTutar(s.satisFiyat), String(s.miktar ?? ''));
                 });
                 const rows = filteredStoklar.map(s => {
                     const isKritik = (Number(s.miktar) || 0) <= (Number(s.kritikStok) || 0);
@@ -10831,7 +10989,7 @@
                 const filteredStoklar = db.stoklar.filter(s => {
                     if (fSk.durum !== 'ALL' && (s.durum || 'Aktif') !== fSk.durum) return false;
                     if (fSk.sadeceKritik && !((Number(s.miktar) || 0) <= (Number(s.kritikStok) || 0))) return false;
-                    return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim);
+                    return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim, _srchTutar(s.alisFiyat), _srchTutar(s.satisFiyat), String(s.miktar ?? ''));
                 });
                 let topMaliyet = 0, topSatisDeger = 0;
                 const rows = filteredStoklar.map(s => {
@@ -10903,7 +11061,7 @@
                     if (!matchesDateRange(x.tarih, fSh.start, fSh.end)) return false;
                     const s = db.stoklar.find(st => st.id === x.stokId);
                     const c = db.cariler.find(ca => ca.id === x.cariId);
-                    return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan);
+                    return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan, x.projeId ? _srchProje(x.projeId) : '', String(x.miktar ?? ''), _srchTutar(x.birimFiyat), _srchTutar((Number(x.miktar) || 0) * (Number(x.birimFiyat) || 0)));
                 }).slice().reverse();
 
                 let topMiktar = 0, topTutar = 0;
@@ -10981,7 +11139,7 @@
                     if (!matchesDateRange(x.tarih, fSh.start, fSh.end)) return false;
                     const s = db.stoklar.find(st => st.id === x.stokId);
                     const c = db.cariler.find(ca => ca.id === x.cariId);
-                    return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan);
+                    return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan, x.projeId ? _srchProje(x.projeId) : '', String(x.miktar ?? ''), _srchTutar(x.birimFiyat), _srchTutar((Number(x.miktar) || 0) * (Number(x.birimFiyat) || 0)));
                 }).slice().reverse();
 
                 // İrsaliye numarası bazlı sayım
@@ -11409,7 +11567,7 @@
                     if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
                     const p = db.projeler.find(x => x.id === pg.projeId);
                     const c = db.cariler.find(x => x.id === pg.cariId);
-                    return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan);
+                    return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan, _srchTutar(pg.tutar), pg.kasaId ? _srchKasa(pg.kasaId) : '');
                 });
                 const _mzHaric = prjMalzemeHaric();
                 const filtered = _mzHaric ? _prjAll.filter(pg => !isProjeMalzemePg(pg)) : _prjAll;
@@ -11512,7 +11670,7 @@
                     const p = db.projeler.find(x => x.id === sh.projeId);
                     const c = db.cariler.find(x => x.id === sh.cariId);
                     const s = db.stoklar.find(x => x.id === sh.stokId);
-                    return matchesKeyword(fPo.q, sh.belgeNo, sh.aciklama, p?.kod, p?.ad, c?.unvan, s?.ad);
+                    return matchesKeyword(fPo.q, sh.belgeNo, sh.aciklama, p?.kod, p?.ad, c?.unvan, s?.ad, String(sh.miktar ?? ''), _srchTutar(sh.birimFiyat), _srchTutar((Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0)));
                 }).slice().reverse();
 
                 let topGirisTut = 0, topCikisTut = 0;
@@ -11970,7 +12128,7 @@
                     if (fTa.tur !== 'ALL' && !t.tur.includes(fTa.tur)) return false;
                     if (fTa.durum !== 'ALL' && t.onayDurumu !== fTa.durum) return false;
                     const c = db.cariler.find(x => x.id === t.cariId);
-                    return matchesKeyword(fTa.q, t.belgeNo, t.tur, t.notlar, t.odemeKosul, c?.unvan);
+                    return matchesKeyword(fTa.q, t.belgeNo, t.tur, t.notlar, t.odemeKosul, c?.unvan, t.projeId ? _srchProje(t.projeId) : '', _srchTutar(t.genelToplam), ...(t.kalemler || []).map(k => k.ad));
                 });
                 const rows = filteredTeklifler.slice().reverse().map(t => {
                     const c = db.cariler.find(x => x.id === t.cariId);
@@ -12666,7 +12824,7 @@
                     const st = p.durum || 'Aktif';
                     if (fPk.durum !== 'ALL' && st !== fPk.durum) return false;
                     if (fPk.ucretTipi !== 'ALL' && p.ucretTipi !== fPk.ucretTipi) return false;
-                    return matchesKeyword(fPk.q, p.id, p.adSoyad, p.gorev, p.ucretTipi);
+                    return matchesKeyword(fPk.q, p.id, p.adSoyad, p.gorev, p.ucretTipi, _srchTutar(p.ucret));
                 });
                 const rows = filteredPersoneller.map(p => {
                     const isFired = p.durum === 'İşten Çıkarıldı';
@@ -13126,7 +13284,7 @@ function editPersonelModal(prsId) {
                                 ).join('')}
                             </td>
                             <td class="text-center" style="white-space:nowrap;">
-                                <button type="button" class="win-btn win-btn-sm" onclick="editUserModal('${u.id}')">✏️ Yetki / Kasa / Şifre</button>
+                                <button type="button" class="win-btn win-btn-sm" onclick="editUserModal('${u.id}')">✏️ Ad / Yetki / Kasa / Şifre</button>
                                 <button type="button" class="win-btn win-btn-sm" title="Kurtarma kodu oluştur" onclick="adminCreateRecoveryCode('${u.id}')">🔑</button>
                                 ${u.username !== 'admin' ? `<button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteUser('${u.id}')">🗑️</button>` : ''}
                             </td>
@@ -13718,8 +13876,9 @@ function editPersonelModal(prsId) {
             if (!u) return;
             const kasaOpts = `<option value="">Tüm Kasalara Erişebilir (Kısıt Yok)</option>` + db.kasalar.map(k => `<option value="${escHtml(k.id)}" ${u.atananKasaId===k.id?'selected':''}>${escHtml(k.id)} - ${escHtml(k.ad)}</option>`).join('');
             openEditModal(
-                `🔐 Kullanıcı Yetki, Kasa & Şifre Düzenle (${escHtml(u.username)})`,
+                `🔐 Kullanıcı Adı, Yetki, Kasa & Şifre Düzenle (${escHtml(u.username)})`,
                 `<div class="form-grid">
+                    <div class="form-group"><label>Kullanıcı Adı (girişte görünen)</label><input type="text" id="edUsrName" class="win-input" value="${escHtml(u.username)}" ${u.username === 'admin' ? 'disabled title="Ana yönetici hesabının giriş adı değiştirilemez"' : ''} autocomplete="off" spellcheck="false">${u.username === 'admin' ? '<small style="color:#64748b;">Ana yönetici hesabının giriş adı sabittir; Ad Soyad\'ı değiştirebilirsiniz.</small>' : ''}</div>
                     <div class="form-group"><label>Ad Soyad</label><input type="text" id="edUsrFull" class="win-input" value="${escHtml(u.adSoyad)}"></div>
                     <div class="form-group"><label>Yeni Şifre (boş bırakılırsa değişmez)</label><input type="password" id="edUsrPass" class="win-input" autocomplete="new-password" placeholder="••••••"></div>
                     <div class="form-group"><label>Rol</label>
@@ -13750,6 +13909,11 @@ function editPersonelModal(prsId) {
                             return showToast('⚠️ Sistemde en az 1 Yönetici kalmalıdır!', true);
                         }
                     }
+                    const yeniAd = (document.getElementById('edUsrName')?.value || u.username).trim();
+                    if (yeniAd !== u.username) {
+                        const rr = renameUsername(u, yeniAd);
+                        if (rr !== true) return showToast('⚠️ ' + rr, true);
+                    }
                     u.adSoyad = document.getElementById('edUsrFull').value.trim() || u.adSoyad;
                     if (newPass) await setUserPassword(u, newPass);
                     if (u.username !== 'admin') {
@@ -13760,7 +13924,7 @@ function editPersonelModal(prsId) {
                     addAuditLog('Kullanıcı Yetkisi Güncellendi', `${u.adSoyad} (${u.username})${newPass ? ' - şifre değiştirildi' : ''}`);
                     saveDB();
                     closeEditModal();
-                    showToast('✅ Kullanıcı yetki, kasa ve şifre bilgileri güncellendi.');
+                    showToast('✅ Kullanıcı bilgileri güncellendi.');
                     openModule('ayarlar', 'kullanicilar');
                 }
             );
@@ -15144,7 +15308,7 @@ function editPersonelModal(prsId) {
                             if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return;
                             if (fCe.yon === 'BORC' && !(m.borc > 0)) return;
                             if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return;
-                            if (!matchesKeyword(fCe.q, c.id, c.unvan, m.belgeNo, m.tur, m.aciklama)) return;
+                            if (!matchesKeyword(fCe.q, c.id, c.unvan, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '')) return;
                             allMatchingMovs.push({ ...m, cariUnvan: c.unvan });
                         });
                     });
@@ -15172,7 +15336,7 @@ function editPersonelModal(prsId) {
                     if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return false;
                     if (fCe.yon === 'BORC' && !(m.borc > 0)) return false;
                     if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return false;
-                    return matchesKeyword(fCe.q, m.belgeNo, m.tur, m.aciklama);
+                    return matchesKeyword(fCe.q, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '');
                 });
                 let filtB = 0, filtA = 0;
                 movs.forEach(m => { filtB += m.borc; filtA += m.alacak; });
@@ -15197,7 +15361,7 @@ function editPersonelModal(prsId) {
                 const cObj = db.cariler.find(c => c.id === kh.cariId);
                 const pObj = db.projeler.find(p => p.id === kh.projeId);
                 const kObj = db.kasalar.find(k => k.id === kh.kasaId);
-                return matchesKeyword(fKr.q, kh.belgeNo, kh.aciklama, kh.odemeTuru, cObj?.unvan, pObj?.kod, pObj?.ad, kObj?.ad);
+                return matchesKeyword(fKr.q, kh.belgeNo, kh.aciklama, kh.odemeTuru, cObj?.unvan, pObj?.kod, pObj?.ad, kObj?.ad, _srchTutar(kh.tutar), _srchTutar(kh.tutarTL));
             }).sort((a, b) => a.tarih.localeCompare(b.tarih));
 
             let acilis = 0;
@@ -15228,7 +15392,7 @@ function editPersonelModal(prsId) {
             const filtered = db.stoklar.filter(s => {
                 if (fSk.durum !== 'ALL' && (s.durum || 'Aktif') !== fSk.durum) return false;
                 if (fSk.sadeceKritik && !((Number(s.miktar) || 0) <= (Number(s.kritikStok) || 0))) return false;
-                return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim);
+                return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim, _srchTutar(s.alisFiyat), _srchTutar(s.satisFiyat), String(s.miktar ?? ''));
             });
             let topMal = 0, topSat = 0;
             const rows = filtered.map(s => {
@@ -15249,7 +15413,7 @@ function editPersonelModal(prsId) {
                 if (!matchesDateRange(x.tarih, fSh.start, fSh.end)) return false;
                 const s = db.stoklar.find(st => st.id === x.stokId);
                 const c = db.cariler.find(ca => ca.id === x.cariId);
-                return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan);
+                return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan, x.projeId ? _srchProje(x.projeId) : '', String(x.miktar ?? ''), _srchTutar(x.birimFiyat), _srchTutar((Number(x.miktar) || 0) * (Number(x.birimFiyat) || 0)));
             });
             let topTutar = 0, topMiktar = 0;
             const rows = list.map(sh => {
@@ -15277,7 +15441,7 @@ function editPersonelModal(prsId) {
                 if (!matchesDateRange(x.tarih, fSh.start, fSh.end)) return false;
                 const s = db.stoklar.find(st => st.id === x.stokId);
                 const c = db.cariler.find(ca => ca.id === x.cariId);
-                return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan);
+                return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan, x.projeId ? _srchProje(x.projeId) : '', String(x.miktar ?? ''), _srchTutar(x.birimFiyat), _srchTutar((Number(x.miktar) || 0) * (Number(x.birimFiyat) || 0)));
             });
             const rowCls = isGiris ? 'row-stok-giris' : 'row-stok-cikis';
             let topTutar = 0, topMiktar = 0;
@@ -15363,7 +15527,7 @@ function editPersonelModal(prsId) {
                 const p = db.projeler.find(x => x.id === sh.projeId);
                 const c = db.cariler.find(x => x.id === sh.cariId);
                 const s = db.stoklar.find(x => x.id === sh.stokId);
-                return matchesKeyword(fPo.q, sh.belgeNo, sh.aciklama, p?.kod, p?.ad, c?.unvan, s?.ad);
+                return matchesKeyword(fPo.q, sh.belgeNo, sh.aciklama, p?.kod, p?.ad, c?.unvan, s?.ad, String(sh.miktar ?? ''), _srchTutar(sh.birimFiyat), _srchTutar((Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0)));
             });
             let topGiris = 0, topCikis = 0;
             const rows = shList.map(sh => {
@@ -15390,7 +15554,7 @@ function editPersonelModal(prsId) {
                 if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
                 const p = db.projeler.find(x => x.id === pg.projeId);
                 const c = db.cariler.find(x => x.id === pg.cariId);
-                return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan);
+                return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan, _srchTutar(pg.tutar), pg.kasaId ? _srchKasa(pg.kasaId) : '');
             });
             let topGelir = 0, topGider = 0;
             const rows = filtered.map(pg => {
@@ -15502,7 +15666,7 @@ function editPersonelModal(prsId) {
                             if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return;
                             if (fCe.yon === 'BORC' && !(m.borc > 0)) return;
                             if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return;
-                            if (!matchesKeyword(fCe.q, c.id, c.unvan, m.belgeNo, m.tur, m.aciklama)) return;
+                            if (!matchesKeyword(fCe.q, c.id, c.unvan, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '')) return;
                             rows.push([m.tur, m.tarih, m.belgeNo, c.unvan, m.kasaId ? _xlKasa(m.kasaId) : '', m.projeId ? _xlProje(m.projeId) : '', m.aciklama, m.borc ? r2(m.borc) : '', m.alacak ? r2(m.alacak) : '']);
                         });
                     });
@@ -15521,7 +15685,7 @@ function editPersonelModal(prsId) {
                     if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return false;
                     if (fCe.yon === 'BORC' && !(m.borc > 0)) return false;
                     if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return false;
-                    return matchesKeyword(fCe.q, m.belgeNo, m.tur, m.aciklama);
+                    return matchesKeyword(fCe.q, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '');
                 });
                 const rows = movs.map(m => [m.tur, m.tarih, m.belgeNo, m.kasaId ? _xlKasa(m.kasaId) : '', m.projeId ? _xlProje(m.projeId) : '', m.aciklama, m.borc ? r2(m.borc) : '', m.alacak ? r2(m.alacak) : '', r2(m.yuruyen)]);
                 downloadExcelTable(`Cari_Ekstre_${c ? c.id : cariId}_${todayStr()}`, ['İşlem Türü', 'Tarih', 'Belge No', 'Kasa', 'Proje / Şantiye', 'Açıklama', 'Borç / Ödeme', 'Alacak / Tahsilat', 'Yürüyen Bakiye'], rows, { title: `Cari Hesap Ekstresi - ${c ? c.unvan : cariId}`, sub });
@@ -15540,7 +15704,7 @@ function editPersonelModal(prsId) {
                 const cObj = db.cariler.find(c => c.id === kh.cariId);
                 const pObj = db.projeler.find(p => p.id === kh.projeId);
                 const kObj = db.kasalar.find(k => k.id === kh.kasaId);
-                return matchesKeyword(fKr.q, kh.belgeNo, kh.aciklama, kh.odemeTuru, cObj?.unvan, pObj?.kod, pObj?.ad, kObj?.ad);
+                return matchesKeyword(fKr.q, kh.belgeNo, kh.aciklama, kh.odemeTuru, cObj?.unvan, pObj?.kod, pObj?.ad, kObj?.ad, _srchTutar(kh.tutar), _srchTutar(kh.tutarTL));
             }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(kh => [kh.tarih, kh.belgeNo, _xlKasa(kh.kasaId), kh.odemeTuru, kh.cariId ? _xlCari(kh.cariId) : '', kh.projeId ? _xlProje(kh.projeId) : '', khAciklama(kh), kh.tip === 'GIRIS' ? r2(kh.tutar) : '', kh.tip === 'CIKIS' ? r2(kh.tutar) : '']);
             const kasaAd = selectedKasaRaporId !== 'ALL' ? ' - ' + _xlKasa(selectedKasaRaporId) : '';
             downloadExcelTable(`Kasa_Raporu_${todayStr()}`, ['Tarih', 'Belge No', 'Kasa', 'Ödeme Türü', 'Cari', 'Proje / Şantiye', 'Açıklama', 'Giriş Tutarı', 'Çıkış Tutarı'], rows, { title: 'Kasa Hareket Raporu' + kasaAd, sub: _xlFiltreNot(fKr.start, fKr.end, fKr.q) });
@@ -15551,7 +15715,7 @@ function editPersonelModal(prsId) {
             const rows = db.stoklar.filter(s => {
                 if (fSk.durum !== 'ALL' && (s.durum || 'Aktif') !== fSk.durum) return false;
                 if (fSk.sadeceKritik && !((Number(s.miktar) || 0) <= (Number(s.kritikStok) || 0))) return false;
-                return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim);
+                return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim, _srchTutar(s.alisFiyat), _srchTutar(s.satisFiyat), String(s.miktar ?? ''));
             }).map(s => { const m = Number(s.miktar) || 0; return [s.id, s.barkod, s.ad, s.birim, m, Number(s.alisFiyat) || 0, Number(s.satisFiyat) || 0, r2(m * (Number(s.alisFiyat) || 0)), r2(m * (Number(s.satisFiyat) || 0)), s.durum || 'Aktif']; });
             downloadExcelTable(`Mevcut_Stok_${todayStr()}`, ['Kod', 'Barkod', 'Malzeme Adı', 'Birim', 'Mevcut Miktar', 'Alış Fiyatı', 'Satış Fiyatı', 'Maliyet Değeri', 'Satış Değeri', 'Durum'], rows, { title: 'Mevcut Stok Envanter Ekstresi', sub: _xlFiltreNot('', '', fSk.q) });
         }
@@ -15564,7 +15728,7 @@ function editPersonelModal(prsId) {
                 if (!matchesDateRange(x.tarih, fSh.start, fSh.end)) return false;
                 const s = db.stoklar.find(st => st.id === x.stokId);
                 const c = db.cariler.find(ca => ca.id === x.cariId);
-                return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan);
+                return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan, x.projeId ? _srchProje(x.projeId) : '', String(x.miktar ?? ''), _srchTutar(x.birimFiyat), _srchTutar((Number(x.miktar) || 0) * (Number(x.birimFiyat) || 0)));
             }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(sh => {
                 const s = db.stoklar.find(st => st.id === sh.stokId);
                 return [sh.tarih, sh.belgeNo, sh.cariId ? _xlCari(sh.cariId) : '', sh.projeId ? _xlProje(sh.projeId) : '', s ? s.ad : sh.stokId, Number(sh.miktar) || 0, s ? s.birim : '', Number(sh.birimFiyat) || 0, r2((Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0)), sh.aciklama || ''];
@@ -15583,7 +15747,7 @@ function editPersonelModal(prsId) {
                 if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
                 const p = db.projeler.find(x => x.id === pg.projeId);
                 const c = db.cariler.find(x => x.id === pg.cariId);
-                return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan);
+                return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan, _srchTutar(pg.tutar), pg.kasaId ? _srchKasa(pg.kasaId) : '');
             }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(pg => { const g = (pg.yon || 'GIDER') === 'GELIR'; return [pg.tarih, _xlProje(pg.projeId), pg.kategori, pg.cariId ? _xlCari(pg.cariId) : '', pg.aciklama, g ? r2(pg.tutar) : '', g ? '' : r2(pg.tutar)]; });
             downloadExcelTable(`Proje_Gelir_Gider_${todayStr()}`, ['Tarih', 'Proje / Şantiye', 'Kategori', 'Cari', 'Açıklama', 'Gelir Tutarı', 'Gider Tutarı'], rows, { title: 'Proje Gelir / Gider Ekstresi' + (selectedProjeFilterId !== 'ALL' ? ' - ' + _xlProje(selectedProjeFilterId) : ''), sub: _xlFiltreNot(fPo.start, fPo.end, fPo.q) + ' | ' + prjMalzemeEtiket() });
         }
