@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.17</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.18</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -3498,6 +3498,16 @@
 
         // ---------- Proje ekstreleri: cari ekstresiyle aynı çıktı düzeni ----------
 
+
+
+
+
+
+
+
+
+        // ---------- Excel: PDF çıktısının aynısı (yazdırma görünümünden üretilir) ----------
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4072,7 +4082,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.17';
+        const APP_VERSION = '2027.4.18';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -6455,7 +6465,7 @@
         }
 
         function exportStokDegerExcel() {
-            downloadExcelTable(`Stok_Deger_${todayStr()}`, ['Malzeme', 'Birim', 'Miktar', 'Ortalama Maliyet', 'Maliyet Değeri', 'Satış Fiyatı'], db.stoklar.map(s => { const m = stokOrtalamaMaliyet(s.id); return [s.ad, s.birim, s.miktar, m, r2((Number(s.miktar) || 0) * m), s.satisFiyat]; }));
+            downloadExcelFromPrint('Stok_Deger_Raporu', () => printRapor('stokdeger'), () => downloadExcelTable(`Stok_Deger_${todayStr()}`, ['Malzeme', 'Birim', 'Miktar', 'Ortalama Maliyet', 'Maliyet Değeri', 'Satış Fiyatı'], db.stoklar.map(s => { const m = stokOrtalamaMaliyet(s.id); return [s.ad, s.birim, s.miktar, m, r2((Number(s.miktar) || 0) * m), s.satisFiyat]; })));
         }
 
         function parseCsv(text) {
@@ -7986,6 +7996,106 @@
             return p.join(' | ');
         }
 
+        function _eski_exportCariCSV(cariId) {
+            const fCe = window._filters.cariEkstre;
+            const cariGrupFilter = window._cariEkstreGrup || 'ALL';
+            const hasDetailFilter = Boolean(fCe.q || fCe.start || fCe.end || fCe.yon !== 'ALL');
+            const sub = _xlFiltreNot(fCe.start, fCe.end, fCe.q);
+            if (cariId === 'ALL') {
+                const filteredCariler = db.cariler.filter(x => cariGrupFilter === 'ALL' || x.tip === cariGrupFilter);
+                if (hasDetailFilter) {
+                    const rows = [];
+                    filteredCariler.forEach(c => {
+                        getCariMovements(c.id).forEach(m => {
+                            if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return;
+                            if (fCe.yon === 'BORC' && !(m.borc > 0)) return;
+                            if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return;
+                            if (!matchesKeyword(fCe.q, c.id, c.unvan, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '')) return;
+                            rows.push([m.tur, m.tarih, m.belgeNo, c.unvan, m.kasaId ? _xlKasa(m.kasaId) : '', m.projeId ? _xlProje(m.projeId) : '', m.aciklama, m.borc ? r2(m.borc) : '', m.alacak ? r2(m.alacak) : '']);
+                        });
+                    });
+                    rows.sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+                    downloadExcelTable(`Cari_Hareket_Arama_${todayStr()}`, ['İşlem Türü', 'Tarih', 'Belge No', 'Cari Unvanı', 'Kasa', 'Proje / Şantiye', 'Açıklama', 'Borç / Ödeme', 'Alacak / Tahsilat'], rows, { title: 'Cari Hareket Ekstresi (Arama Sonucu)', sub });
+                } else {
+                    const rows = filteredCariler.map(c => {
+                        const s = calcCariSummary(c.id);
+                        return [c.id, c.unvan, c.tip, c.telefon, r2(s.borc), r2(s.alacak), r2(s.bakiye)];
+                    });
+                    downloadExcelTable(`Tum_Cariler_Ekstre_${todayStr()}`, ['Kod', 'Cari Unvanı', 'Grup', 'Telefon', 'Borç', 'Alacak', 'Net Bakiye'], rows, { title: 'Tüm Cariler Bakiye Listesi', sub });
+                }
+            } else {
+                const c = db.cariler.find(x => x.id === cariId);
+                const movs = getCariMovements(cariId).filter(m => {
+                    if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return false;
+                    if (fCe.yon === 'BORC' && !(m.borc > 0)) return false;
+                    if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return false;
+                    return matchesKeyword(fCe.q, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '');
+                });
+                const rows = movs.map(m => [m.tur, m.tarih, m.belgeNo, m.kasaId ? _xlKasa(m.kasaId) : '', m.projeId ? _xlProje(m.projeId) : '', m.aciklama, m.borc ? r2(m.borc) : '', m.alacak ? r2(m.alacak) : '', r2(m.yuruyen)]);
+                downloadExcelTable(`Cari_Ekstre_${c ? c.id : cariId}_${todayStr()}`, ['İşlem Türü', 'Tarih', 'Belge No', 'Kasa', 'Proje / Şantiye', 'Açıklama', 'Borç / Ödeme', 'Alacak / Tahsilat', 'Yürüyen Bakiye'], rows, { title: `Cari Hesap Ekstresi - ${c ? c.unvan : cariId}`, sub });
+            }
+        }
+
+        function _eski_exportKasaCSV() {
+            const fKr = window._filters.kasaRapor;
+            const rows = db.kasaHareketleri.filter(kh => {
+                if (!kh.kasaId) return false;
+                if (currentUser.atananKasaId && kh.kasaId !== currentUser.atananKasaId) return false;
+                if (selectedKasaRaporId !== 'ALL' && kh.kasaId !== selectedKasaRaporId) return false;
+                if (fKr.tip !== 'ALL' && kh.tip !== fKr.tip) return false;
+                if (fKr.tur !== 'ALL' && kh.odemeTuru !== fKr.tur) return false;
+                if (!matchesDateRange(kh.tarih, fKr.start, fKr.end)) return false;
+                const cObj = db.cariler.find(c => c.id === kh.cariId);
+                const pObj = db.projeler.find(p => p.id === kh.projeId);
+                const kObj = db.kasalar.find(k => k.id === kh.kasaId);
+                return matchesKeyword(fKr.q, kh.belgeNo, kh.aciklama, kh.odemeTuru, cObj?.unvan, pObj?.kod, pObj?.ad, kObj?.ad, _srchTutar(kh.tutar), _srchTutar(kh.tutarTL));
+            }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(kh => [kh.tarih, kh.belgeNo, _xlKasa(kh.kasaId), kh.odemeTuru, kh.cariId ? _xlCari(kh.cariId) : '', kh.projeId ? _xlProje(kh.projeId) : '', khAciklama(kh), kh.tip === 'GIRIS' ? r2(kh.tutar) : '', kh.tip === 'CIKIS' ? r2(kh.tutar) : '']);
+            const kasaAd = selectedKasaRaporId !== 'ALL' ? ' - ' + _xlKasa(selectedKasaRaporId) : '';
+            downloadExcelTable(`Kasa_Raporu_${todayStr()}`, ['Tarih', 'Belge No', 'Kasa', 'Ödeme Türü', 'Cari', 'Proje / Şantiye', 'Açıklama', 'Giriş Tutarı', 'Çıkış Tutarı'], rows, { title: 'Kasa Hareket Raporu' + kasaAd, sub: _xlFiltreNot(fKr.start, fKr.end, fKr.q) });
+        }
+
+        function _eski_exportMevcutStokCSV() {
+            const fSk = window._filters.stokKart;
+            const rows = db.stoklar.filter(s => {
+                if (fSk.durum !== 'ALL' && (s.durum || 'Aktif') !== fSk.durum) return false;
+                if (fSk.sadeceKritik && !((Number(s.miktar) || 0) <= (Number(s.kritikStok) || 0))) return false;
+                return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim, _srchTutar(s.alisFiyat), _srchTutar(s.satisFiyat), String(s.miktar ?? ''));
+            }).map(s => { const m = Number(s.miktar) || 0; return [s.id, s.barkod, s.ad, s.birim, m, Number(s.alisFiyat) || 0, Number(s.satisFiyat) || 0, r2(m * (Number(s.alisFiyat) || 0)), r2(m * (Number(s.satisFiyat) || 0)), s.durum || 'Aktif']; });
+            downloadExcelTable(`Mevcut_Stok_${todayStr()}`, ['Kod', 'Barkod', 'Malzeme Adı', 'Birim', 'Mevcut Miktar', 'Alış Fiyatı', 'Satış Fiyatı', 'Maliyet Değeri', 'Satış Değeri', 'Durum'], rows, { title: 'Mevcut Stok Envanter Ekstresi', sub: _xlFiltreNot('', '', fSk.q) });
+        }
+
+        function _eski_exportStokHareketCSV(tip) {
+            const fSh = window._filters.stokHareket;
+            const rows = db.stokHareketleri.filter(x => {
+                if (x.tip !== tip) return false;
+                if (fSh.cariId !== 'ALL' && x.cariId !== fSh.cariId) return false;
+                if (!matchesDateRange(x.tarih, fSh.start, fSh.end)) return false;
+                const s = db.stoklar.find(st => st.id === x.stokId);
+                const c = db.cariler.find(ca => ca.id === x.cariId);
+                return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan, x.projeId ? _srchProje(x.projeId) : '', String(x.miktar ?? ''), _srchTutar(x.birimFiyat), _srchTutar((Number(x.miktar) || 0) * (Number(x.birimFiyat) || 0)));
+            }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(sh => {
+                const s = db.stoklar.find(st => st.id === sh.stokId);
+                return [sh.tarih, sh.belgeNo, sh.cariId ? _xlCari(sh.cariId) : '', sh.projeId ? _xlProje(sh.projeId) : '', s ? s.ad : sh.stokId, Number(sh.miktar) || 0, s ? s.birim : '', Number(sh.birimFiyat) || 0, r2((Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0)), sh.aciklama || ''];
+            });
+            downloadExcelTable(`Stok_${tip === 'GIRIS' ? 'Giris' : 'Cikis'}_Ekstresi_${todayStr()}`, ['Tarih', 'Belge No', 'Cari', 'Proje / Şantiye', 'Malzeme', 'Miktar', 'Birim', 'Birim Fiyat', 'Satır Toplamı', 'Açıklama'], rows, { title: tip === 'GIRIS' ? 'Stok Giriş Ekstresi' : 'Stok Çıkış Ekstresi', sub: _xlFiltreNot(fSh.start, fSh.end, fSh.q) });
+        }
+
+        function _eski_exportProjeCSV() {
+            const fPo = window._filters.projeOzet;
+            const rows = db.projeGiderleri.filter(pg => {
+                if (selectedProjeFilterId !== 'ALL' && pg.projeId !== selectedProjeFilterId) return false;
+                if (selectedProjeCariFilter !== 'ALL' && pg.cariId !== selectedProjeCariFilter) return false;
+                const yon = pg.yon || 'GIDER';
+                if (selectedProjeYonFilter !== 'ALL' && yon !== selectedProjeYonFilter) return false;
+                if (prjMalzemeHaric() && isProjeMalzemePg(pg)) return false;
+                if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
+                const p = db.projeler.find(x => x.id === pg.projeId);
+                const c = db.cariler.find(x => x.id === pg.cariId);
+                return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan, _srchTutar(pg.tutar), pg.kasaId ? _srchKasa(pg.kasaId) : '');
+            }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(pg => { const g = (pg.yon || 'GIDER') === 'GELIR'; return [pg.tarih, _xlProje(pg.projeId), pg.kategori, pg.cariId ? _xlCari(pg.cariId) : '', pg.aciklama, g ? r2(pg.tutar) : '', g ? '' : r2(pg.tutar)]; });
+            downloadExcelTable(`Proje_Gelir_Gider_${todayStr()}`, ['Tarih', 'Proje / Şantiye', 'Kategori', 'Cari', 'Açıklama', 'Gelir Tutarı', 'Gider Tutarı'], rows, { title: 'Proje Gelir / Gider Ekstresi' + (selectedProjeFilterId !== 'ALL' ? ' - ' + _xlProje(selectedProjeFilterId) : ''), sub: _xlFiltreNot(fPo.start, fPo.end, fPo.q) + ' | ' + prjMalzemeEtiket() });
+        }
+
         function resetAllSearchFilters() {
             window._filters = {
                 cariListe: { q: '', grup: 'ALL' },
@@ -8307,6 +8417,193 @@
             if (fPo.q) parts.push(`<strong>Arama:</strong> ${escHtml(fPo.q)}`);
             return parts.join(' | ');
         }
+
+        function _capturePrintHtml(fn) {
+            window.__capturePrint = true; window.__printCapture = null;
+            try { fn(); } finally { window.__capturePrint = false; }
+            const c = window.__printCapture; window.__printCapture = null; return c;
+        }
+
+        function _xlParseCell(txt) {
+            const t = String(txt || '').replace(/\s+/g, ' ').trim();
+            if (t === '' || t === '-') return { v: '' };
+            let m = t.match(/^([+-]?)\s*(-?[\d.]+(?:,\d+)?)\s*(₺|\$|€|TL)\s*(\((?:A|B)\))?$/);
+            if (m) { const n = Number(m[2].replace(/\./g, '').replace(',', '.')) * (m[1] === '-' ? -1 : 1); if (isFinite(n)) return { v: n, kind: 'money', sym: m[3] === 'TL' ? '₺' : m[3], suf: m[4] || '' }; }
+            m = t.match(/^(-?[\d.]+(?:,\d+)?)\s+([A-Za-zÇĞİÖŞÜçğıöşü²³.\/ ]{1,12})$/);
+            if (m) { const n = Number(m[1].replace(/\./g, '').replace(',', '.')); if (isFinite(n)) return { v: n, kind: 'qty', unit: m[2].trim() }; }
+            if (/^-?\d{1,3}(\.\d{3})*(,\d+)?$|^-?\d+(,\d+)?$/.test(t) && !/^0\d/.test(t)) { const n = Number(t.replace(/\./g, '').replace(',', '.')); if (isFinite(n) && t.length < 16) return { v: n, kind: 'qty', unit: '' }; }
+            return { v: t, kind: 'text' };
+        }
+
+        function buildXlsxFromPrintHtml(title, html, sheetName) {
+            const box = document.createElement('div'); box.innerHTML = html;
+            // ---- stil kayıt defteri
+            const fonts = ['<font><sz val="10"/><name val="Calibri"/></font>'], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
+            const borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>'], numFmts = [], xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
+            const reg = (arr, x) => { let i = arr.indexOf(x); if (i < 0) { arr.push(x); i = arr.length - 1; } return i; };
+            const fmtId = code => { if (!code) return 0; let i = numFmts.indexOf(code); if (i < 0) { numFmts.push(code); i = numFmts.length - 1; } return 164 + i; };
+            const C = { b: 'FFCBD5E1' };
+            const xfCache = {};
+            const st = o => {
+                const key = JSON.stringify(o); if (xfCache[key] !== undefined) return xfCache[key];
+                const font = reg(fonts, `<font>${o.bold ? '<b/>' : ''}${o.italic ? '<i/>' : ''}<sz val="${o.size || 10}"/><color rgb="${o.color || 'FF0F172A'}"/><name val="Calibri"/></font>`);
+                const fill = o.fill ? reg(fills, `<fill><patternFill patternType="solid"><fgColor rgb="${o.fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+                const bd = o.border === 'all' ? `<border><left style="thin"><color rgb="${C.b}"/></left><right style="thin"><color rgb="${C.b}"/></right><top style="thin"><color rgb="${C.b}"/></top><bottom style="thin"><color rgb="${C.b}"/></bottom><diagonal/></border>` : o.border === 'bottom' ? `<border><left/><right/><top/><bottom style="thin"><color rgb="${C.b}"/></bottom><diagonal/></border>` : borders[0];
+                const border = reg(borders, bd);
+                const nf = fmtId(o.fmt);
+                xfs.push(`<xf numFmtId="${nf}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${o.h || 'left'}" vertical="center"${o.wrap ? ' wrapText="1"' : ''}${o.indent ? ` indent="${o.indent}"` : ''}/></xf>`);
+                return (xfCache[key] = xfs.length - 1);
+            };
+            const qEsc = s => String(s).replace(/"/g, '""');
+            const moneyFmt = (sym, suf) => `#,##0.00 "${qEsc(sym || '₺')}${suf ? ' ' + suf : ''}";-#,##0.00 "${qEsc(sym || '₺')}${suf ? ' ' + suf : ''}"`;
+            const qtyFmt = unit => unit ? `#,##0.## "${qEsc(unit)}"` : '#,##0.##';
+            // ---- içerik
+            const mainTbl = box.querySelector('table.erp-main') || box.querySelector('table');
+            const headCells = mainTbl && mainTbl.tHead ? Array.from(mainTbl.tHead.rows[0].cells) : [];
+            let N = Math.max(1, headCells.reduce((a, c) => a + (Number(c.getAttribute('colspan')) || 1), 0));
+            if (!headCells.length && mainTbl) N = Math.max(...Array.from(mainTbl.rows).map(r => Array.from(r.cells).reduce((a, c) => a + (Number(c.getAttribute('colspan')) || 1), 0)), 1);
+            const isNumCol = headCells.map(c => c.classList.contains('text-right'));
+            const rows = []; // {h, cells:[{c, v, s, span}]}
+            const merges = [];
+            const widths = new Array(N).fill(8);
+            const needW = (c, len) => { if (c < N) widths[c] = Math.max(widths[c], Math.min(isNumCol[c] ? 26 : 46, len)); };
+            const numLen = (p) => { const s = Math.abs(p.v).toFixed(p.kind === 'money' ? 2 : 0); return s.length + Math.floor((s.length - 1) / 3) + (p.sym ? 2 : 0) + (p.suf ? 4 : 0) + (p.unit ? p.unit.length + 1 : 0) + 2; };
+            const sirket = (db.sirket && (db.sirket.unvan || db.sirket.kisaAd)) || 'AS YAPI MARKET';
+            rows.push({ h: 24, cells: [{ c: 0, v: sirket, s: st({ bold: 1, size: 14, color: 'FF1E3A8A' }), span: N }] });
+            rows.push({ h: 20, cells: [{ c: 0, v: String(title || '').toLocaleUpperCase('tr-TR'), s: st({ bold: 1, size: 12 }), span: N }] });
+            rows.push({ h: 16, cells: [{ c: 0, v: 'Tarih: ' + fmtDateTR(todayStr()), s: st({ color: 'FF475569' }), span: N }] });
+            const textBlocks = [];
+            Array.from(box.children).forEach(el => { if (el.tagName === 'DIV' && !el.classList.contains('tot-footer') && !el.querySelector('table') && el.innerText.trim()) textBlocks.push(el.innerText.replace(/\s+/g, ' ').trim()); });
+            box.querySelectorAll(':scope > div:not(.tot-footer):not(.table-wrap)').forEach(() => {});
+            let subNameNeed = 0, subNameSpan = 0;
+            const cellPush = (row, c, p, base, span) => {
+                const o = Object.assign({}, base);
+                if (p.kind === 'money') { o.fmt = moneyFmt(p.sym, p.suf); o.h = 'right'; }
+                else if (p.kind === 'qty') { o.fmt = qtyFmt(p.unit); o.h = 'right'; }
+                else o.wrap = 1;
+                row.cells.push({ c, v: p.v, s: st(o), span: span || 1, num: p.kind === 'money' || p.kind === 'qty' });
+            };
+            textBlocks.forEach(t => rows.push({ h: 0, txt: t, cells: [{ c: 0, v: t, s: st({ fill: 'FFF8FAFC', border: 'all', wrap: 1, color: 'FF0F172A' }), span: N }] }));
+            if (textBlocks.length) rows.push({ h: 6, cells: [] });
+            const headRowIdx = rows.length;
+            if (headCells.length) {
+                const r = { h: 22, cells: [] }; let c = 0;
+                headCells.forEach(hc => { const sp = Number(hc.getAttribute('colspan')) || 1; r.cells.push({ c, v: hc.innerText.trim(), s: st({ bold: 1, color: 'FFFFFFFF', fill: 'FF1E3A8A', border: 'all', h: hc.classList.contains('text-right') ? 'right' : 'left', wrap: 1 }), span: sp }); needW(c, hc.innerText.trim().length + 3); c += sp; });
+                rows.push(r);
+            }
+            const bodyRows = mainTbl ? Array.from(mainTbl.tBodies).flatMap(tb => Array.from(tb.rows)) : [];
+            bodyRows.forEach(tr => {
+                if (tr.classList.contains('sub-wrap-row')) {
+                    const sub = tr.querySelector('table.erp-sub'); if (!sub) return;
+                    const nameSpan = Math.max(1, N - 3), cMik = N - 3, cFiy = N - 2, cTop = N - 1;
+                    const sh = Array.from(sub.querySelectorAll('thead th')).map(x => x.innerText.trim());
+                    if (N >= 4) {
+                        const hs = st({ bold: 1, italic: 1, size: 9, color: 'FF64748B', border: 'bottom', indent: 2 });
+                        const hsr = st({ bold: 1, italic: 1, size: 9, color: 'FF64748B', border: 'bottom', h: 'right' });
+                        rows.push({ h: 15, cells: [{ c: 0, v: sh[0] || 'Stok / Malzeme Adı', s: hs, span: nameSpan }, { c: cMik, v: (sh[1] || 'Miktar') + ' / ' + (sh[2] || 'Birim'), s: hsr }, { c: cFiy, v: sh[3] || 'Birim Fiyat', s: hsr }, { c: cTop, v: sh[4] || 'Satır Toplamı', s: hsr }] });
+                    }
+                    Array.from(sub.tBodies).flatMap(tb => Array.from(tb.rows)).forEach(r => {
+                        const cs = Array.from(r.cells).map(x => x.innerText.replace(/\s+/g, ' ').trim());
+                        const row = { h: 0, cells: [], sub: 1 };
+                        const base = { size: 9.5, color: 'FF1E293B' };
+                        row.cells.push({ c: 0, v: cs[0] || '', s: st(Object.assign({}, base, { wrap: 1, indent: 2 })), span: nameSpan });
+                        subNameNeed = Math.max(subNameNeed, Math.min(52, Math.ceil((cs[0] || '').length * 1.05) + 6)); subNameSpan = nameSpan;
+                        if (N >= 4) {
+                            const q = _xlParseCell(cs[1]); if (q.kind === 'qty' || q.kind === 'money') { q.kind = 'qty'; q.unit = cs[2] || q.unit || ''; }
+                            cellPush(row, cMik, q, base); needW(cMik, q.v === '' ? 0 : numLen(q));
+                            const f = _xlParseCell(cs[3]); cellPush(row, cFiy, f, base); if (f.kind !== 'text') needW(cFiy, numLen(f));
+                            const t = _xlParseCell(cs[4]); cellPush(row, cTop, t, Object.assign({}, base, { bold: 1 })); if (t.kind !== 'text') needW(cTop, numLen(t));
+                        }
+                        rows.push(row);
+                    });
+                    rows.push({ h: 4, cells: [] });
+                    return;
+                }
+                const cells = Array.from(tr.cells);
+                const isParent = tr.classList.contains('parent-row') || /font-weight\s*:\s*(800|700|bold)/.test(tr.getAttribute('style') || '');
+                const totalLike = /font-weight\s*:\s*(800|700|bold)/.test(tr.getAttribute('style') || '');
+                const row = { h: 0, cells: [] }; let c = 0;
+                cells.forEach(td => {
+                    const sp = Number(td.getAttribute('colspan')) || 1;
+                    const p = _xlParseCell(td.innerText);
+                    const base = { border: 'all', fill: isParent ? 'FFF1F5F9' : undefined, bold: (isParent || td.classList.contains('font-bold') || td.tagName === 'TH') ? 1 : 0 };
+                    if (td.classList.contains('amt-pos') && p.kind === 'money') base.color = 'FF15803D';
+                    if (td.classList.contains('amt-neg') && p.kind === 'money') base.color = 'FFB91C1C';
+                    if (totalLike) base.fill = 'FFE2E8F0';
+                    if (p.kind === 'text' && sp === 1) needW(c, Math.min(46, Math.ceil(p.v.length * (base.bold ? 1.18 : 1.08)) + 2)); else if (p.kind !== 'text' && sp === 1) needW(c, numLen(p));
+                    cellPush(row, c, p, base, sp);
+                    c += sp;
+                });
+                rows.push(row);
+            });
+            const foot = box.querySelector('.tot-footer');
+            if (foot) {
+                const sp = Array.from(foot.children).map(x => x.innerText.replace(/\s+/g, ' ').trim());
+                const half = Math.max(1, Math.floor(N / 2));
+                const fs = st({ bold: 1, color: 'FFFFFFFF', fill: 'FF1E3A8A', wrap: 1 });
+                const fsr = st({ bold: 1, color: 'FFFFFFFF', fill: 'FF1E3A8A', h: 'right', wrap: 1 });
+                rows.push({ h: 6, cells: [] });
+                rows.push({ h: 0, foot: 1, cells: N > 1 ? [{ c: 0, v: sp[0] || '', s: fs, span: half }, { c: half, v: sp.slice(1).join('  |  '), s: fsr, span: N - half }] : [{ c: 0, v: sp.join('  |  '), s: fs }] });
+            }
+            // genişlikler + yükseklikler
+            widths.forEach((w, i) => { widths[i] = Math.max(isNumCol[i] ? 12 : 9, Math.ceil(w)); });
+            const spanW = (c, sp) => { let w = 0; for (let k = 0; k < sp; k++) w += widths[c + k] || 10; return w; };
+            if (subNameSpan && spanW(0, subNameSpan) < subNameNeed) widths[subNameSpan - 1] += subNameNeed - spanW(0, subNameSpan);
+            rows.forEach(r => {
+                if (r.h) return;
+                let lines = 1;
+                r.cells.forEach(x => { if (x.num || x.v === '' || x.v === null) return; const w = Math.max(4, spanW(x.c, x.span || 1) - 1); const l = String(x.v).split('\n').reduce((a, ln) => a + Math.max(1, Math.ceil(ln.length * 1.0 / w)), 0); lines = Math.max(lines, l); });
+                r.h = Math.min(400, (r.sub ? 13 : 15) * lines + (r.sub ? 2 : 4));
+            });
+            // XML
+            const xmlRows = rows.map((r, i) => {
+                const rn = i + 1;
+                const cellsXml = [];
+                r.cells.forEach(x => {
+                    const ref = _colName(x.c) + rn;
+                    if (x.v === '' || x.v === null || x.v === undefined) cellsXml.push(`<c r="${ref}" s="${x.s}"/>`);
+                    else if (typeof x.v === 'number') cellsXml.push(`<c r="${ref}" s="${x.s}"><v>${x.v}</v></c>`);
+                    else cellsXml.push(`<c r="${ref}" s="${x.s}" t="inlineStr"><is><t xml:space="preserve">${_xmlEsc(x.v)}</t></is></c>`);
+                    for (let k = 1; k < (x.span || 1); k++) cellsXml.push(`<c r="${_colName(x.c + k)}${rn}" s="${x.s}"/>`);
+                    if ((x.span || 1) > 1) merges.push(`${ref}:${_colName(x.c + x.span - 1)}${rn}`);
+                });
+                return `<row r="${rn}" ht="${r.h}" customHeight="1">${cellsXml.join('')}</row>`;
+            });
+            const hr = headRowIdx + 1;
+            const cols = `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`;
+            const land = N > 6;
+            const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">${headCells.length ? `<pane ySplit="${hr}" topLeftCell="A${hr + 1}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${xmlRows.join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${land ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+            const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmts.length ? `<numFmts count="${numFmts.length}">${numFmts.map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${_xmlEsc(f)}"/>`).join('')}</numFmts>` : ''}<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+            const safeSheet = _xmlEsc(String(sheetName || title || 'Rapor').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Rapor');
+            const sq = safeSheet.replace(/'/g, "''");
+            const defNames = headCells.length ? `<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'${sq}'!$${hr}:$${hr}</definedName></definedNames>` : '';
+            return _zipStore([
+                { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+                { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+                { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${safeSheet}" sheetId="1" r:id="rId1"/></sheets>${defNames}</workbook>` },
+                { name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+                { name: 'xl/worksheets/sheet1.xml', data: sheet },
+                { name: 'xl/styles.xml', data: styles }
+            ]);
+        }
+
+        function downloadExcelFromPrint(fileBase, printFn, fallbackFn) {
+            let cap = null;
+            try { cap = _capturePrintHtml(printFn); } catch (e) { cap = null; }
+            if (!cap || !cap.html) { if (fallbackFn) return fallbackFn(); return showToast('Excel için veri bulunamadı.', true); }
+            let blob;
+            try { blob = buildXlsxFromPrintHtml(cap.title, cap.html, String(fileBase).replace(/_/g, ' ').slice(0, 31)); }
+            catch (e) { console.error(e); if (fallbackFn) return fallbackFn(); return showToast('Excel oluşturulamadı.', true); }
+            const name = String(fileBase).replace(/\.(xls|xlsx|csv)$/i, '') + '_' + todayStr() + '.xlsx';
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            showToast(`📊 Excel dosyası indirildi: ${name}`);
+        }
+
+        function exportProjeMalzemeExcel() { downloadExcelFromPrint('Proje_Malzeme_Ekstresi', () => printProjeMalzemeEkstre(false)); }
+
+        function exportStokIadeExcel() { downloadExcelFromPrint('Stok_Iade_Ekstresi', () => printStokIadeEkstre(false)); }
 
         // ============================================================
         // 3. KULLANICI GİRİŞİ, YETKİLENDİRME VE SİSTEMDEN ÇIKIŞ
@@ -11135,6 +11432,7 @@
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                 <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printStokIadeEkstre(false)">🖨️ İade Ekstresi Yazdır / PDF</button>
                                 <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printStokIadeEkstre(true)">📄 Detaylı İade Ekstresi PDF</button>
+                                <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportStokIadeExcel()">📊 Excel İndir (.xlsx)</button>
                             </div>
                         </div>
                         <div class="filter-toolbar">
@@ -11744,6 +12042,7 @@
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                 <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printProjeMalzemeEkstre(false)">🖨️ Malzeme Ekstresini Yazdır / PDF</button>
                                 <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printProjeMalzemeEkstre(true)">📄 Detaylı Malzeme Ekstresi PDF</button>
+                                <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportProjeMalzemeExcel()">📊 Malzeme Excel (.xlsx)</button>
                             </div>
                         </div>
                         <div class="form-grid" style="margin-bottom:8px;">
@@ -14155,6 +14454,7 @@ function editPersonelModal(prsId) {
         let currentPrintLandscape = false;
         let lastRenderedPdfCache = null;
         function triggerPrintHtml(title, innerHtml, landscape = false) {
+            if (window.__capturePrint) { window.__printCapture = { title, html: innerHtml }; return; }
             currentPrintLandscape = Boolean(landscape);
             currentPrintTitle = title.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]/g, '_');
             let pageStyle = document.getElementById('dynamicPageOrientation');
@@ -14250,6 +14550,23 @@ function editPersonelModal(prsId) {
         }
 
         function renderPdfPagesFromEl(paperEl) {
+            window.__pdfSik = 1;
+            let r = _renderPdfCore(paperEl);
+            try {
+                const n = r.pageDataUrls.length;
+                if (n > 1 && r.sonDoluluk < 0.30) {
+                    for (const k of [0.95, 0.91, 0.88]) {
+                        window.__pdfSik = k;
+                        const r2 = _renderPdfCore(paperEl);
+                        if (r2.pageDataUrls.length < n) { r = r2; break; }
+                    }
+                }
+            } catch (e) {}
+            window.__pdfSik = 1;
+            return r;
+        }
+
+        function _renderPdfCore(paperEl) {
             const titleText = currentPrintTitle || 'AS_YAPI_BELGE';
             const isLand = Boolean(paperEl && paperEl.querySelector('.print-landscape')) || currentPrintLandscape;
             const isMobDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 768;
@@ -14272,7 +14589,8 @@ function editPersonelModal(prsId) {
                 ctx.imageSmoothingQuality = 'high';
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, W, H);
-                return { c, ctx, y: M };
+                const pg = { c, ctx, y: M };
+                return pg;
             }
 
             function wrapText(ctx, text, maxW) {
@@ -14294,7 +14612,21 @@ function editPersonelModal(prsId) {
 
             let curP = newPage();
 
-            function drawHeader(p) {
+            function drawHeader(p, devam) {
+                if (devam) {
+                    const ctx = p.ctx;
+                    const docT = (currentPrintTitle || '').replace(/_+/g, ' ').trim();
+                    ctx.textAlign = 'left'; ctx.fillStyle = '#64748b'; ctx.font = '12.5px "Segoe UI", Arial, sans-serif';
+                    ctx.fillText(docT, M, p.y + 26, CW * 0.65);
+                    ctx.textAlign = 'right'; ctx.fillStyle = '#475569'; ctx.font = '13px "Segoe UI", Arial, sans-serif';
+                    ctx.fillText('Tarih: ' + fmtDateTR(todayStr()), W - M, p.y + 10);
+                    p.c.__pageNoY = p.y + 27;
+                    ctx.textAlign = 'left';
+                    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(M, p.y + 36); ctx.lineTo(W - M, p.y + 36); ctx.stroke();
+                    p.y += 46;
+                    p.c.__icerikUst = p.y;
+                    return;
+                }
                 const ctx = p.ctx;
                 let textStartX = M;
                 if (window._cachedLogoImg && window._cachedLogoImg.complete && window._cachedLogoImg.naturalWidth > 0) {
@@ -14354,28 +14686,29 @@ function editPersonelModal(prsId) {
                     ctx.font = `bold ${titleSize}px "Segoe UI", Arial, sans-serif`;
                 }
                 ctx.textAlign = 'right';
-                ctx.fillText(docTitleStr, W - M, p.y + 20, maxRightW);
+                ctx.fillText(docTitleStr, W - M, p.y + 18, maxRightW);
                 ctx.fillStyle = '#475569';
                 ctx.font = '13px "Segoe UI", Arial, sans-serif';
-                ctx.fillText('Tarih: ' + fmtDateTR(todayStr()), W - M, p.y + 42);
+                ctx.fillText('Tarih: ' + fmtDateTR(todayStr()), W - M, p.y + 37);
+                p.c.__pageNoY = p.y + 54;
                 ctx.textAlign = 'left';
 
                 ctx.strokeStyle = '#1e3a8a';
                 ctx.lineWidth = 2.5;
                 ctx.beginPath();
-                ctx.moveTo(M, p.y + 56);
-                ctx.lineTo(W - M, p.y + 56);
+                ctx.moveTo(M, p.y + 63);
+                ctx.lineTo(W - M, p.y + 63);
                 ctx.stroke();
-                p.y += 72;
+                p.y += 78;
             }
 
             drawHeader(curP);
 
             function ensureSpace(needH) {
-                if (curP.y + needH > H - M - 46) {
+                if (curP.y + needH > H - M - 4) {
                     pages.push(curP.c);
                     curP = newPage();
-                    drawHeader(curP);
+                    drawHeader(curP, true);
                 }
             }
 
@@ -14395,7 +14728,7 @@ function editPersonelModal(prsId) {
 
                     const colWidths = new Array(maxCols).fill(isSub ? 64 : (maxCols >= 8 ? 62 : 78));
                     const isNumCol = new Array(maxCols).fill(false);
-                    const fBase = isSub ? 11.5 : (maxCols >= 9 ? 11.5 : (maxCols >= 8 ? 12.5 : 14));
+                    const fBase = isSub ? 12 : (maxCols >= 9 ? 12 : (maxCols >= 8 ? 13 : 14));
                     const maxColCap = maxCols >= 8 ? 175 : 260;
                     curP.ctx.font = `bold ${fBase}px "Segoe UI", Arial, sans-serif`;
                     directRows.forEach(tr => {
@@ -14426,6 +14759,7 @@ function editPersonelModal(prsId) {
                             if (!isNumCol[i]) colWidths[i] = Math.max(55, colWidths[i] * scaleTxt);
                         }
                     }
+                    if (isSub && maxCols === 5) { [0.44, 0.11, 0.10, 0.16, 0.19].forEach((r, i) => colWidths[i] = tableW * r); isNumCol[1] = isNumCol[3] = isNumCol[4] = true; }
                     const totalW = colWidths.reduce((a, b) => a + b, 0) || tableW;
                     if (totalW !== tableW) {
                         const ratio = tableW / totalW;
@@ -14440,6 +14774,8 @@ function editPersonelModal(prsId) {
                         }
                         const cells = Array.from(tr.cells);
                         const isHeader = cells.every(c => c.tagName === 'TH') && cells.length > 1;
+                        const _cz = isSub;
+                        if (_cz && isHeader && window._ornekStil === 'cizgisiz_basliksiz') return;
                         const isParent = tr.classList.contains('parent-row');
                         const rowBgRaw = tr.style.background || tr.style.backgroundColor || '';
                         const isGirisRow = rowBgRaw.includes('dcfce7') || rowBgRaw.includes('220, 252, 231') || tr.classList.contains('row-stok-giris');
@@ -14462,8 +14798,8 @@ function editPersonelModal(prsId) {
                             return wrapText(curP.ctx, txt, cellSpansW[idx] - 12);
                         });
                         const maxLines = Math.max(...cellLines.map(cl => cl.length), 1);
-                        const lineH = isSub ? 14.5 : (maxCols >= 8 ? 16 : 18);
-                        const rowH = maxLines * lineH + (isSub ? 7 : 9);
+                        const lineH = (_cz ? 14 : (maxCols >= 8 ? 16.5 : 18)) * (window.__pdfSik || 1);
+                        const rowH = maxLines * lineH + (_cz ? 4 : 10) * (window.__pdfSik || 1);
                         ensureSpace(rowH);
 
                         let x = leftX;
@@ -14477,15 +14813,18 @@ function editPersonelModal(prsId) {
                             else if (isGirisRow) curP.ctx.fillStyle = '#dcfce7';
                             else if (isCikisRow) curP.ctx.fillStyle = '#fee2e2';
                             else curP.ctx.fillStyle = '#ffffff';
+                            if (_cz) curP.ctx.fillStyle = '#ffffff';
                             curP.ctx.fillRect(x, curP.y, w, rowH);
                             curP.ctx.strokeStyle = isSub ? '#cbd5e1' : '#94a3b8';
                             curP.ctx.lineWidth = 1;
-                            curP.ctx.strokeRect(x, curP.y, w, rowH);
+                            if (!_cz) curP.ctx.strokeRect(x, curP.y, w, rowH);
+                            else if (isHeader) { curP.ctx.beginPath(); curP.ctx.moveTo(x, curP.y + rowH - 0.5); curP.ctx.lineTo(x + w, curP.y + rowH - 0.5); curP.ctx.stroke(); }
 
                             const isRight = c.classList.contains('text-right');
                             const isPos = c.classList.contains('amt-pos');
                             const isNeg = c.classList.contains('amt-neg');
                             if (isTheadCell && isErpMain) curP.ctx.fillStyle = '#ffffff';
+                            else if (_cz && isHeader) curP.ctx.fillStyle = '#64748b';
                             else curP.ctx.fillStyle = isPos ? '#15803d' : isNeg ? '#b91c1c' : '#0f172a';
 
                             let fSize = fBase;
@@ -14507,7 +14846,7 @@ function editPersonelModal(prsId) {
                         });
                         curP.y += rowH;
                     });
-                    curP.y += (isSub ? 3 : 10);
+                    curP.y += (isSub ? 4 : 10) * (window.__pdfSik || 1);
                 }
 
                 function drawPdfBoxLines(el, bgColor, borderColor, txtColor) {
@@ -14590,8 +14929,65 @@ function editPersonelModal(prsId) {
                     ctx.restore();
                 }
 
+                function drawBankDekont(el) {
+                    const d = JSON.parse(el.getAttribute('data-dk') || '{}');
+                    const ctx = curP.ctx; const X = M, Wd = CW;
+                    const F = (w, sz) => `${w ? 'bold ' : ''}${sz}px "Segoe UI", Arial, sans-serif`;
+                    const acc = '#1e3a8a';
+                    ensureSpace(640);
+                    let y = curP.y + 4;
+                    // başlık bandı
+                    ctx.fillStyle = acc; ctx.fillRect(X, y, Wd, 46);
+                    ctx.fillStyle = '#fff'; ctx.font = F(1, 20); ctx.textAlign = 'left'; ctx.fillText(d.baslik, X + 16, y + 30);
+                    ctx.font = F(0, 13); ctx.textAlign = 'right'; ctx.fillText('Dekont No: ' + d.no, X + Wd - 16, y + 19); ctx.fillText('İşlem Tarihi: ' + d.tarih, X + Wd - 16, y + 37);
+                    y += 58;
+                    // iki kutu: gönderen / alıcı
+                    const bw = (Wd - 16) / 2;
+                    [[d.solBaslik, d.sol], [d.sagBaslik, d.sag]].forEach(([bas, satirlar], k) => {
+                        const bx = X + k * (bw + 16);
+                        ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.5; ctx.fillStyle = '#f8fafc';
+                        ctx.fillRect(bx, y, bw, 118); ctx.strokeRect(bx, y, bw, 118);
+                        ctx.fillStyle = '#e2e8f0'; ctx.fillRect(bx, y, bw, 26);
+                        ctx.fillStyle = '#334155'; ctx.font = F(1, 12.5); ctx.textAlign = 'left'; ctx.fillText(bas, bx + 12, y + 18);
+                        satirlar.forEach((t, i) => { ctx.fillStyle = i === 0 ? '#0f172a' : '#475569'; ctx.font = F(i === 0, i === 0 ? 15 : 13); ctx.fillText(t, bx + 12, y + 50 + i * 21, bw - 24); });
+                    });
+                    y += 132;
+                    // işlem detayları
+                    ctx.font = F(1, 12.5); ctx.fillStyle = '#334155'; ctx.fillText('İŞLEM BİLGİLERİ', X, y + 12); y += 20;
+                    d.detay.forEach(([k, v], i) => {
+                        ctx.fillStyle = i % 2 ? '#ffffff' : '#f8fafc'; ctx.fillRect(X, y, Wd, 28);
+                        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1; ctx.strokeRect(X, y, Wd, 28);
+                        ctx.fillStyle = '#64748b'; ctx.font = F(0, 13); ctx.textAlign = 'left'; ctx.fillText(k, X + 12, y + 19);
+                        ctx.fillStyle = '#0f172a'; ctx.font = F(1, 13.5); const ln = wrapText(ctx, v, Wd - 230)[0]; ctx.fillText(ln, X + 210, y + 19);
+                        y += 28;
+                    });
+                    y += 14;
+                    // tutar kutusu
+                    ctx.fillStyle = '#eff6ff'; ctx.strokeStyle = acc; ctx.lineWidth = 2;
+                    ctx.fillRect(X, y, Wd, 78); ctx.strokeRect(X, y, Wd, 78);
+                    ctx.fillStyle = '#334155'; ctx.font = F(1, 14); ctx.textAlign = 'left'; ctx.fillText(d.giris ? 'TAHSİL EDİLEN TUTAR' : 'ÖDENEN TUTAR', X + 16, y + 30);
+                    ctx.fillStyle = acc; ctx.font = F(1, 28); ctx.textAlign = 'right'; ctx.fillText(d.tutar, X + Wd - 16, y + 38);
+                    ctx.fillStyle = '#475569'; ctx.font = F(0, 13); ctx.textAlign = 'left'; ctx.fillText('Yalnız: ' + d.yaziyla, X + 16, y + 62, Wd - 32);
+                    y += 92;
+                    if (d.bakiye) { ctx.fillStyle = '#475569'; ctx.font = F(0, 13); ctx.fillText('İşlem sonrası cari bakiye: ', X, y + 8); ctx.fillStyle = '#0f172a'; ctx.font = F(1, 13); ctx.fillText(d.bakiye, X + ctx.measureText('İşlem sonrası cari bakiye:  ').width + 30, y + 8); y += 22; }
+                    // imzalar
+                    y += 34;
+                    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1;
+                    [['Düzenleyen / Yetkili', d.kullanici], [d.giris ? 'Ödeyen (İmza)' : 'Teslim Alan (İmza)', '']].forEach(([t, alt], k) => {
+                        const cx = X + Wd * (k ? 0.75 : 0.25);
+                        ctx.beginPath(); ctx.moveTo(cx - 120, y + 30); ctx.lineTo(cx + 120, y + 30); ctx.stroke();
+                        ctx.fillStyle = '#0f172a'; ctx.font = F(1, 13); ctx.textAlign = 'center'; ctx.fillText(t, cx, y + 50);
+                        if (alt) { ctx.fillStyle = '#64748b'; ctx.font = F(0, 13); ctx.fillText(alt, cx, y + 72); }
+                    });
+                    y += 104;
+                    ctx.textAlign = 'left'; ctx.fillStyle = '#94a3b8'; ctx.font = F(0, 11.5);
+                    ctx.fillText('Bu dekont işletmenin kendi ön muhasebe kaydından oluşturulmuştur; banka dekontu yerine geçmez.', X, y);
+                    curP.y = y + 16;
+                }
+
                 function drawDomNodeInOrder(el) {
                     if (!el || el.nodeType !== 1) return;
+                    if (el.classList.contains('bank-dekont')) { drawBankDekont(el); return; }
                     if (el.id === 'iosPdfFallbackBar' || el.classList.contains('print-header')) return;
                     if (el.classList.contains('barcode-grid')) {
                         const cards = Array.from(el.querySelectorAll('.barcode-card'));
@@ -14718,29 +15114,21 @@ function editPersonelModal(prsId) {
                 Array.from(paperEl.children).forEach(drawDomNodeInOrder);
             }
 
+            const _icUst = curP.c.__icerikUst || (M + 46);
+            const sonDoluluk = Math.max(0, (curP.y - _icUst) / Math.max(1, (H - M - 4) - _icUst));
             pages.push(curP.c);
 
             // Her sayfanın altına sayfa numarası (Sayfa X / Y) ve firma kısa adını ekle
             const totalPages = pages.length;
+            const pageNoYs = window.__pgNoYs || [];
             const footerCompany = (db.sirket.kisaAd || db.sirket.unvan || 'AS YAPI MARKET');
             pages.forEach((canvasEl, idx) => {
                 const fCtx = canvasEl.getContext('2d');
-                const footerY = H - M - 10;
                 fCtx.save();
-                fCtx.strokeStyle = '#cbd5e1';
-                fCtx.lineWidth = 1.5;
-                fCtx.beginPath();
-                fCtx.moveTo(M, footerY - 22);
-                fCtx.lineTo(W - M, footerY - 22);
-                fCtx.stroke();
-                fCtx.fillStyle = '#64748b';
-                fCtx.font = '13px "Segoe UI", Arial, sans-serif';
-                fCtx.textAlign = 'left';
-                fCtx.fillText(footerCompany, M, footerY);
-                fCtx.font = 'bold 13px "Segoe UI", Arial, sans-serif';
                 fCtx.fillStyle = '#334155';
+                fCtx.font = 'bold 13px "Segoe UI", Arial, sans-serif';
                 fCtx.textAlign = 'right';
-                fCtx.fillText(`Sayfa ${idx + 1} / ${totalPages}`, W - M, footerY);
+                fCtx.fillText(`Sayfa ${idx + 1} / ${totalPages}`, W - M, (canvasEl.__pageNoY || (M + 54)));
                 fCtx.restore();
             });
 
@@ -14752,7 +15140,7 @@ function editPersonelModal(prsId) {
                 return url;
             });
 
-            return { pageDataUrls, pageTexts, W: canvasW, H: canvasH, pdfW, pdfH, isLand };
+            return { pageDataUrls, pageTexts, W: canvasW, H: canvasH, pdfW, pdfH, isLand, sonDoluluk };
         }
 
         function generatePdfBlobFromPreview() {
@@ -14967,6 +15355,11 @@ function editPersonelModal(prsId) {
             fallbackOpenOrShowPdfLink(blob, fileName);
         }
 
+        function kullaniciAdSoyad(un) {
+            const u = (db.kullanicilar || []).find(x => x.username === (un || 'admin'));
+            return (u && String(u.adSoyad || '').trim()) || '.................................';
+        }
+
         function printHareketDekont(kaynakTip, refId) {
             if (kaynakTip === 'KASA') {
                 const kh = db.kasaHareketleri.find(x => x.id === refId);
@@ -14981,39 +15374,31 @@ function editPersonelModal(prsId) {
                     ? 'CARİLER ARASI VİRMAN DEKONTU'
                     : (isGiris ? 'TAHSİLAT MAKBUZU / DEKONTU' : 'ÖDEME / TEDİYE DEKONTU');
 
-                const bodyHtml = `
-                    <div style="border:2px solid #1e3a8a; border-radius:6px; padding:14px; background:#f8fafc;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #cbd5e1; padding-bottom:8px; margin-bottom:12px;">
-                            <div>
-                                <div style="font-size:15px; font-weight:800; color:#1e3a8a;">${baslik}</div>
-                                <div style="font-size:11px; color:#475569;">Belge / Makbuz No: <strong>${escHtml(kh.belgeNo)}</strong></div>
-                            </div>
-                            <div style="text-align:right;">
-                                <div style="font-size:11px; color:#475569;">İşlem Tarihi</div>
-                                <div style="font-size:13px; font-weight:800;">${escHtml(fmtDateTR(kh.tarih))}</div>
-                            </div>
-                        </div>
-                        <table class="erp-main" style="margin-bottom:12px;">
-                            <tbody>
-                                <tr><th style="width:190px; text-align:left;">İşlem Yönü</th><td><strong>${isGiris ? '🟢 TAHSİLAT / GİRİŞ (+)' : '🔴 ÖDEME / ÇIKIŞ (-)'}</strong></td></tr>
-                                <tr><th style="text-align:left;">Ödeme / İşlem Türü</th><td>${escHtml(kh.odemeTuru)}</td></tr>
-                                <tr><th style="text-align:left;">İlgili Kasa / Banka</th><td>${escHtml(kasa ? (kasa.id + ' - ' + kasa.ad) : (kh.kasaId || 'Kasa Dışı İşlem'))}</td></tr>
-                                <tr><th style="text-align:left;">İlgili Cari Hesap</th><td><strong>${escHtml(cari ? (cari.id + ' - ' + cari.unvan) : 'Belirtilmedi / Genel')}</strong>${cari && cari.telefon ? ' | Tel: ' + escHtml(cari.telefon) : ''}</td></tr>
-                                <tr><th style="text-align:left;">Proje / Şantiye</th><td>${escHtml(proje ? (proje.kod + ' - ' + proje.ad) : '-')}</td></tr>
-                                <tr><th style="text-align:left;">Açıklama</th><td>${escHtml(kh.aciklama || '-')}</td></tr>
-                                <tr><th style="text-align:left;">İşlemi Yapan Kullanıcı</th><td>${escHtml(kh.kullanici || 'admin')}</td></tr>
-                            </tbody>
-                        </table>
-                        <div style="background:${isGiris ? '#dcfce7' : '#fee2e2'}; border:1px solid ${isGiris ? '#86efac' : '#fca5a5'}; padding:10px 14px; border-radius:4px; display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-weight:800; font-size:13px; color:${isGiris ? '#166534' : '#991b1b'};">İŞLEM TUTARI:</span>
-                            <span style="font-weight:900; font-size:18px; color:${isGiris ? '#15803d' : '#b91c1c'};">${fmtMoney(kh.tutar, kasa ? kasa.doviz : 'TL')}</span>
-                        </div>
-                        <div style="display:flex; justify-content:space-between; margin-top:28px; padding:0 18px;">
-                            <div style="text-align:center;"><strong>Düzenleyen / Yetkili</strong><br><br>______________________</div>
-                            <div style="text-align:center;"><strong>Teslim Eden / Alan (İmza)</strong><br><br>______________________</div>
-                        </div>
-                    </div>
-                `;
+                const sirketAd = db.sirket.unvan || db.sirket.kisaAd || 'AS YAPI';
+                const kasaTxt = kasa ? kasa.ad : (kh.kasaId || 'Kasa Dışı');
+                const cariSat = cari ? [cari.unvan, 'Cari Kod: ' + cari.id, cari.telefon ? 'Tel: ' + cari.telefon : ''].filter(Boolean) : ['Belirtilmedi / Genel'];
+                const firmaSat = [sirketAd, (isGiris ? 'Tahsil Eden Kasa / Banka: ' : 'Ödeme Yapılan Kasa / Banka: ') + kasaTxt];
+                let bakiyeTxt = '';
+                try { if (cari) { const sm = calcCariSummary(cari.id); bakiyeTxt = fmtMoney(Math.abs(sm.bakiye)) + (sm.bakiye > 0 ? ' (B)' : sm.bakiye < 0 ? ' (A)' : ''); } } catch (e) {}
+                const dk = {
+                    giris: isGiris, baslik: kh.virmanRef || kh.cariVirmanRef ? baslik : (isGiris ? 'TAHSİLAT DEKONTU' : 'ÖDEME DEKONTU'),
+                    no: kh.belgeNo || '-', tarih: fmtDateTR(kh.tarih),
+                    solBaslik: isGiris ? 'ÖDEYEN' : 'ÖDEYEN / GÖNDEREN', sol: isGiris ? cariSat : firmaSat,
+                    sagBaslik: isGiris ? 'TAHSİL EDEN' : 'ALICI / LEHDAR', sag: isGiris ? firmaSat : cariSat,
+                    detay: [['İşlem Türü', kh.odemeTuru || 'Nakit'], ['Proje / Şantiye', proje ? (proje.kod + ' - ' + proje.ad) : '-'], ['Açıklama', khAciklama(kh) || '-']],
+                    tutar: fmtMoney(kh.tutar, kasa ? kasa.doviz : 'TL'), yaziyla: tutarYaziyla(Number(kh.tutar) || 0),
+                    bakiye: '', kullanici: (() => { const u = (db.kullanicilar || []).find(x => x.username === kh.kullanici); return (u && String(u.adSoyad || '').trim()) || '.................................'; })()
+                };
+                const bodyHtml = `<div class="bank-dekont" data-dk="${escHtml(JSON.stringify(dk))}" style="font-family:'Segoe UI',Arial,sans-serif;">
+                    <div style="background:#1e3a8a; color:#fff; padding:10px 14px; display:flex; justify-content:space-between; align-items:center;"><span style="font-size:17px; font-weight:800;">${escHtml(dk.baslik)}</span><span style="font-size:11.5px; text-align:right;">Dekont No: ${escHtml(dk.no)}<br>İşlem Tarihi: ${escHtml(dk.tarih)}</span></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:12px 0;">${[[dk.solBaslik, dk.sol], [dk.sagBaslik, dk.sag]].map(([b, l]) => `<div style="border:1px solid #cbd5e1; background:#f8fafc;"><div style="background:#e2e8f0; padding:4px 10px; font-size:11px; font-weight:700; color:#334155;">${escHtml(b)}</div><div style="padding:8px 10px; font-size:12px; line-height:1.6;">${l.map((t, i) => i === 0 ? `<strong style="font-size:13px;">${escHtml(t)}</strong>` : `<span style="color:#475569;">${escHtml(t)}</span>`).join('<br>')}</div></div>`).join('')}</div>
+                    <div style="font-size:11px; font-weight:700; color:#334155; margin-bottom:4px;">İŞLEM BİLGİLERİ</div>
+                    <div style="border:1px solid #e2e8f0;">${dk.detay.map(([k, v], i) => `<div style="display:grid; grid-template-columns:170px 1fr; padding:5px 10px; font-size:12px; background:${i % 2 ? '#fff' : '#f8fafc'};"><span style="color:#64748b;">${escHtml(k)}</span><strong>${escHtml(v)}</strong></div>`).join('')}</div>
+                    <div style="border:2px solid #1e3a8a; background:#eff6ff; margin-top:12px; padding:10px 14px;"><div style="display:grid; grid-template-columns:1fr auto; align-items:center;"><strong style="font-size:12px; color:#334155;">${isGiris ? 'TAHSİL EDİLEN TUTAR' : 'ÖDENEN TUTAR'}</strong><strong style="font-size:22px; color:#1e3a8a;">${escHtml(dk.tutar)}</strong></div><div style="font-size:11.5px; color:#475569; margin-top:4px;">Yalnız: ${escHtml(dk.yaziyla)}</div></div>
+                    ${dk.bakiye ? `<div style="font-size:12px; margin-top:8px; color:#475569;">İşlem sonrası cari bakiye: <strong style="color:#0f172a;">${escHtml(dk.bakiye)}</strong></div>` : ''}
+                    <div style="display:grid; grid-template-columns:1fr 1fr; text-align:center; margin-top:40px; font-size:12px;"><div><div style="border-top:1px solid #94a3b8; width:70%; margin:0 auto; padding-top:4px;"><strong>Düzenleyen / Yetkili</strong><br><span style="color:#64748b;">${escHtml(dk.kullanici)}</span></div></div><div><div style="border-top:1px solid #94a3b8; width:70%; margin:0 auto; padding-top:4px;"><strong>${isGiris ? 'Ödeyen (İmza)' : 'Teslim Alan (İmza)'}</strong></div></div></div>
+                    <div style="font-size:10px; color:#94a3b8; margin-top:18px;">Bu dekont işletmenin kendi ön muhasebe kaydından oluşturulmuştur; banka dekontu yerine geçmez.</div>
+                </div>`;
                 triggerPrintHtml(`${baslik} (${kh.belgeNo})`, bodyHtml);
             } else if (kaynakTip === 'STOK') {
                 const sh = db.stokHareketleri.find(x => x.id === refId);
@@ -15065,7 +15450,7 @@ function editPersonelModal(prsId) {
                         <div style="margin-bottom:10px; font-size:11.5px; line-height:1.5; background:#ffffff; border:1px solid #cbd5e1; padding:8px 10px; border-radius:4px;">
                             <div><strong>İlgili Cari Hesap:</strong> ${escHtml(cari ? (cari.id + ' - ' + cari.unvan) : 'Genel / Belirtilmedi')}${cari && cari.telefon ? ' | Tel: ' + escHtml(cari.telefon) : ''}</div>
                             <div><strong>Proje / Şantiye:</strong> ${escHtml(proje ? (proje.kod + ' - ' + proje.ad) : '-')}</div>
-                            <div><strong>Açıklama:</strong> ${escHtml(sh.aciklama || '-')} | <strong>Kullanıcı:</strong> ${escHtml(sh.kullanici || 'admin')}</div>
+                            <div><strong>Açıklama:</strong> ${escHtml(sh.aciklama || '-')} | <strong>Kullanıcı:</strong> ${escHtml(kullaniciAdSoyad(sh.kullanici))}</div>
                         </div>
                         <table class="erp-main" style="margin-bottom:12px;">
                             <thead>
@@ -15083,7 +15468,7 @@ function editPersonelModal(prsId) {
                             </tbody>
                         </table>
                         <div style="background:${isGiris ? '#dcfce7' : '#fee2e2'}; border:1px solid ${isGiris ? '#86efac' : '#fca5a5'}; padding:10px 14px; border-radius:4px; display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-weight:800; font-size:13px; color:${isGiris ? '#166534' : '#991b1b'};">GENEL TOPLAM (${kalemler.length} Kalem / ${topMiktar} Birim):</span>
+                            <span style="font-weight:800; font-size:13px; color:${isGiris ? '#166534' : '#991b1b'};">GENEL TOPLAM:</span>
                             <span style="font-weight:900; font-size:18px; color:${isGiris ? '#15803d' : '#b91c1c'};">${fmtMoney(genelToplam)}</span>
                         </div>
                         <div style="display:flex; justify-content:space-between; margin-top:28px; padding:0 18px;">
@@ -15120,7 +15505,7 @@ function editPersonelModal(prsId) {
                                 ${kasa ? `<tr><th style="text-align:left;">Ödeme Yapılan Kasa</th><td>${escHtml(kasa.id)} - ${escHtml(kasa.ad)}</td></tr>` : ''}
                                 ${ph.donem ? `<tr><th style="text-align:left;">Puantaj Dönemi / Gün</th><td>${escHtml(ph.donem)} (${ph.gun || 0} Gün)</td></tr>` : ''}
                                 <tr><th style="text-align:left;">Açıklama</th><td>${escHtml(ph.aciklama || '-')}</td></tr>
-                                <tr><th style="text-align:left;">İşlemi Yapan Kullanıcı</th><td>${escHtml(ph.kullanici || 'admin')}</td></tr>
+                                <tr><th style="text-align:left;">İşlemi Yapan Kullanıcı</th><td>${escHtml(kullaniciAdSoyad(ph.kullanici))}</td></tr>
                             </tbody>
                         </table>
                         <div style="background:${isTahakkuk ? '#dcfce7' : '#fee2e2'}; border:1px solid ${isTahakkuk ? '#86efac' : '#fca5a5'}; padding:10px 14px; border-radius:4px; display:flex; justify-content:space-between; align-items:center;">
@@ -15163,7 +15548,7 @@ function editPersonelModal(prsId) {
                                 <tr><th style="text-align:left;">İlgili Cari / Taşeron</th><td><strong>${escHtml(cari ? (cari.id + ' - ' + cari.unvan) : '-')}</strong></td></tr>
                                 ${kasa ? `<tr><th style="text-align:left;">İlgili Kasa</th><td>${escHtml(kasa.id)} - ${escHtml(kasa.ad)}</td></tr>` : ''}
                                 <tr><th style="text-align:left;">Açıklama</th><td>${escHtml(pg.aciklama || '-')}</td></tr>
-                                <tr><th style="text-align:left;">İşlemi Yapan Kullanıcı</th><td>${escHtml(pg.kullanici || 'admin')}</td></tr>
+                                <tr><th style="text-align:left;">İşlemi Yapan Kullanıcı</th><td>${escHtml(kullaniciAdSoyad(pg.kullanici))}</td></tr>
                             </tbody>
                         </table>
                         <div style="background:${isGelir ? '#dcfce7' : '#fee2e2'}; border:1px solid ${isGelir ? '#86efac' : '#fca5a5'}; padding:10px 14px; border-radius:4px; display:flex; justify-content:space-between; align-items:center;">
@@ -15737,104 +16122,17 @@ function editPersonelModal(prsId) {
         }
 
         function exportCariCSV(cariId) {
-            const fCe = window._filters.cariEkstre;
-            const cariGrupFilter = window._cariEkstreGrup || 'ALL';
-            const hasDetailFilter = Boolean(fCe.q || fCe.start || fCe.end || fCe.yon !== 'ALL');
-            const sub = _xlFiltreNot(fCe.start, fCe.end, fCe.q);
-            if (cariId === 'ALL') {
-                const filteredCariler = db.cariler.filter(x => cariGrupFilter === 'ALL' || x.tip === cariGrupFilter);
-                if (hasDetailFilter) {
-                    const rows = [];
-                    filteredCariler.forEach(c => {
-                        getCariMovements(c.id).forEach(m => {
-                            if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return;
-                            if (fCe.yon === 'BORC' && !(m.borc > 0)) return;
-                            if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return;
-                            if (!matchesKeyword(fCe.q, c.id, c.unvan, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '')) return;
-                            rows.push([m.tur, m.tarih, m.belgeNo, c.unvan, m.kasaId ? _xlKasa(m.kasaId) : '', m.projeId ? _xlProje(m.projeId) : '', m.aciklama, m.borc ? r2(m.borc) : '', m.alacak ? r2(m.alacak) : '']);
-                        });
-                    });
-                    rows.sort((a, b) => String(a[1]).localeCompare(String(b[1])));
-                    downloadExcelTable(`Cari_Hareket_Arama_${todayStr()}`, ['İşlem Türü', 'Tarih', 'Belge No', 'Cari Unvanı', 'Kasa', 'Proje / Şantiye', 'Açıklama', 'Borç / Ödeme', 'Alacak / Tahsilat'], rows, { title: 'Cari Hareket Ekstresi (Arama Sonucu)', sub });
-                } else {
-                    const rows = filteredCariler.map(c => {
-                        const s = calcCariSummary(c.id);
-                        return [c.id, c.unvan, c.tip, c.telefon, r2(s.borc), r2(s.alacak), r2(s.bakiye)];
-                    });
-                    downloadExcelTable(`Tum_Cariler_Ekstre_${todayStr()}`, ['Kod', 'Cari Unvanı', 'Grup', 'Telefon', 'Borç', 'Alacak', 'Net Bakiye'], rows, { title: 'Tüm Cariler Bakiye Listesi', sub });
-                }
-            } else {
-                const c = db.cariler.find(x => x.id === cariId);
-                const movs = getCariMovements(cariId).filter(m => {
-                    if (!matchesDateRange(m.tarih, fCe.start, fCe.end)) return false;
-                    if (fCe.yon === 'BORC' && !(m.borc > 0)) return false;
-                    if (fCe.yon === 'ALACAK' && !(m.alacak > 0)) return false;
-                    return matchesKeyword(fCe.q, m.belgeNo, m.tur, m.aciklama, _srchTutar(m.borc), _srchTutar(m.alacak), m.projeId ? _srchProje(m.projeId) : '', m.kasaId ? _srchKasa(m.kasaId) : '');
-                });
-                const rows = movs.map(m => [m.tur, m.tarih, m.belgeNo, m.kasaId ? _xlKasa(m.kasaId) : '', m.projeId ? _xlProje(m.projeId) : '', m.aciklama, m.borc ? r2(m.borc) : '', m.alacak ? r2(m.alacak) : '', r2(m.yuruyen)]);
-                downloadExcelTable(`Cari_Ekstre_${c ? c.id : cariId}_${todayStr()}`, ['İşlem Türü', 'Tarih', 'Belge No', 'Kasa', 'Proje / Şantiye', 'Açıklama', 'Borç / Ödeme', 'Alacak / Tahsilat', 'Yürüyen Bakiye'], rows, { title: `Cari Hesap Ekstresi - ${c ? c.unvan : cariId}`, sub });
-            }
+            const c = db.cariler.find(x => x.id === cariId);
+            downloadExcelFromPrint(cariId === 'ALL' ? 'Cari_Ekstre_Tum_Cariler' : `Cari_Ekstre_${c ? c.id : cariId}`, () => printCariEkstre(cariId, false), () => _eski_exportCariCSV(cariId));
         }
 
-        function exportKasaCSV() {
-            const fKr = window._filters.kasaRapor;
-            const rows = db.kasaHareketleri.filter(kh => {
-                if (!kh.kasaId) return false;
-                if (currentUser.atananKasaId && kh.kasaId !== currentUser.atananKasaId) return false;
-                if (selectedKasaRaporId !== 'ALL' && kh.kasaId !== selectedKasaRaporId) return false;
-                if (fKr.tip !== 'ALL' && kh.tip !== fKr.tip) return false;
-                if (fKr.tur !== 'ALL' && kh.odemeTuru !== fKr.tur) return false;
-                if (!matchesDateRange(kh.tarih, fKr.start, fKr.end)) return false;
-                const cObj = db.cariler.find(c => c.id === kh.cariId);
-                const pObj = db.projeler.find(p => p.id === kh.projeId);
-                const kObj = db.kasalar.find(k => k.id === kh.kasaId);
-                return matchesKeyword(fKr.q, kh.belgeNo, kh.aciklama, kh.odemeTuru, cObj?.unvan, pObj?.kod, pObj?.ad, kObj?.ad, _srchTutar(kh.tutar), _srchTutar(kh.tutarTL));
-            }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(kh => [kh.tarih, kh.belgeNo, _xlKasa(kh.kasaId), kh.odemeTuru, kh.cariId ? _xlCari(kh.cariId) : '', kh.projeId ? _xlProje(kh.projeId) : '', khAciklama(kh), kh.tip === 'GIRIS' ? r2(kh.tutar) : '', kh.tip === 'CIKIS' ? r2(kh.tutar) : '']);
-            const kasaAd = selectedKasaRaporId !== 'ALL' ? ' - ' + _xlKasa(selectedKasaRaporId) : '';
-            downloadExcelTable(`Kasa_Raporu_${todayStr()}`, ['Tarih', 'Belge No', 'Kasa', 'Ödeme Türü', 'Cari', 'Proje / Şantiye', 'Açıklama', 'Giriş Tutarı', 'Çıkış Tutarı'], rows, { title: 'Kasa Hareket Raporu' + kasaAd, sub: _xlFiltreNot(fKr.start, fKr.end, fKr.q) });
-        }
+        function exportKasaCSV() { downloadExcelFromPrint('Kasa_Ekstresi', () => printKasaEkstre(false), () => _eski_exportKasaCSV()); }
 
-        function exportMevcutStokCSV() {
-            const fSk = window._filters.stokKart;
-            const rows = db.stoklar.filter(s => {
-                if (fSk.durum !== 'ALL' && (s.durum || 'Aktif') !== fSk.durum) return false;
-                if (fSk.sadeceKritik && !((Number(s.miktar) || 0) <= (Number(s.kritikStok) || 0))) return false;
-                return matchesKeyword(fSk.q, s.id, s.barkod, s.ad, s.birim, _srchTutar(s.alisFiyat), _srchTutar(s.satisFiyat), String(s.miktar ?? ''));
-            }).map(s => { const m = Number(s.miktar) || 0; return [s.id, s.barkod, s.ad, s.birim, m, Number(s.alisFiyat) || 0, Number(s.satisFiyat) || 0, r2(m * (Number(s.alisFiyat) || 0)), r2(m * (Number(s.satisFiyat) || 0)), s.durum || 'Aktif']; });
-            downloadExcelTable(`Mevcut_Stok_${todayStr()}`, ['Kod', 'Barkod', 'Malzeme Adı', 'Birim', 'Mevcut Miktar', 'Alış Fiyatı', 'Satış Fiyatı', 'Maliyet Değeri', 'Satış Değeri', 'Durum'], rows, { title: 'Mevcut Stok Envanter Ekstresi', sub: _xlFiltreNot('', '', fSk.q) });
-        }
+        function exportMevcutStokCSV() { downloadExcelFromPrint('Mevcut_Stok', () => printMevcutStok(), () => _eski_exportMevcutStokCSV()); }
 
-        function exportStokHareketCSV(tip) {
-            const fSh = window._filters.stokHareket;
-            const rows = db.stokHareketleri.filter(x => {
-                if (x.tip !== tip) return false;
-                if (fSh.cariId !== 'ALL' && x.cariId !== fSh.cariId) return false;
-                if (!matchesDateRange(x.tarih, fSh.start, fSh.end)) return false;
-                const s = db.stoklar.find(st => st.id === x.stokId);
-                const c = db.cariler.find(ca => ca.id === x.cariId);
-                return matchesKeyword(fSh.q, x.belgeNo, x.aciklama, s?.ad, s?.barkod, c?.unvan, x.projeId ? _srchProje(x.projeId) : '', String(x.miktar ?? ''), _srchTutar(x.birimFiyat), _srchTutar((Number(x.miktar) || 0) * (Number(x.birimFiyat) || 0)));
-            }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(sh => {
-                const s = db.stoklar.find(st => st.id === sh.stokId);
-                return [sh.tarih, sh.belgeNo, sh.cariId ? _xlCari(sh.cariId) : '', sh.projeId ? _xlProje(sh.projeId) : '', s ? s.ad : sh.stokId, Number(sh.miktar) || 0, s ? s.birim : '', Number(sh.birimFiyat) || 0, r2((Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0)), sh.aciklama || ''];
-            });
-            downloadExcelTable(`Stok_${tip === 'GIRIS' ? 'Giris' : 'Cikis'}_Ekstresi_${todayStr()}`, ['Tarih', 'Belge No', 'Cari', 'Proje / Şantiye', 'Malzeme', 'Miktar', 'Birim', 'Birim Fiyat', 'Satır Toplamı', 'Açıklama'], rows, { title: tip === 'GIRIS' ? 'Stok Giriş Ekstresi' : 'Stok Çıkış Ekstresi', sub: _xlFiltreNot(fSh.start, fSh.end, fSh.q) });
-        }
+        function exportStokHareketCSV(tip) { downloadExcelFromPrint(tip === 'GIRIS' ? 'Stok_Giris_Ekstresi' : 'Stok_Cikis_Ekstresi', () => printStokHareketEkstre(tip, false), () => _eski_exportStokHareketCSV(tip)); }
 
-        function exportProjeCSV() {
-            const fPo = window._filters.projeOzet;
-            const rows = db.projeGiderleri.filter(pg => {
-                if (selectedProjeFilterId !== 'ALL' && pg.projeId !== selectedProjeFilterId) return false;
-                if (selectedProjeCariFilter !== 'ALL' && pg.cariId !== selectedProjeCariFilter) return false;
-                const yon = pg.yon || 'GIDER';
-                if (selectedProjeYonFilter !== 'ALL' && yon !== selectedProjeYonFilter) return false;
-                if (prjMalzemeHaric() && isProjeMalzemePg(pg)) return false;
-                if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
-                const p = db.projeler.find(x => x.id === pg.projeId);
-                const c = db.cariler.find(x => x.id === pg.cariId);
-                return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan, _srchTutar(pg.tutar), pg.kasaId ? _srchKasa(pg.kasaId) : '');
-            }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(pg => { const g = (pg.yon || 'GIDER') === 'GELIR'; return [pg.tarih, _xlProje(pg.projeId), pg.kategori, pg.cariId ? _xlCari(pg.cariId) : '', pg.aciklama, g ? r2(pg.tutar) : '', g ? '' : r2(pg.tutar)]; });
-            downloadExcelTable(`Proje_Gelir_Gider_${todayStr()}`, ['Tarih', 'Proje / Şantiye', 'Kategori', 'Cari', 'Açıklama', 'Gelir Tutarı', 'Gider Tutarı'], rows, { title: 'Proje Gelir / Gider Ekstresi' + (selectedProjeFilterId !== 'ALL' ? ' - ' + _xlProje(selectedProjeFilterId) : ''), sub: _xlFiltreNot(fPo.start, fPo.end, fPo.q) + ' | ' + prjMalzemeEtiket() });
-        }
+        function exportProjeCSV() { downloadExcelFromPrint('Proje_Gelir_Gider_Ekstresi', () => printProjeEkstre(false), () => _eski_exportProjeCSV()); }
 
         // ============================================================
         // 16. CANLI SAAT VE BAŞLANGIÇ YÜKLEMESİ
