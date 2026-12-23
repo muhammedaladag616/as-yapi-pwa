@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.19</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.20</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -4099,7 +4099,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.19';
+        const APP_VERSION = '2027.4.20';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -8518,7 +8518,7 @@
                     if (N >= 4) {
                         const hs = st({ bold: 1, italic: 1, size: 9, color: 'FF64748B', border: 'bottom', indent: 2 });
                         const hsrO = { bold: 1, italic: 1, size: 9, color: 'FF64748B', border: 'bottom', h: 'right' }; const hsr = st(hsrO);
-                        rows.push({ h: 15, cells: [{ c: 0, v: sh[0] || 'Stok / Malzeme Adı', s: hs, span: nameSpan }, { c: cMik, v: (sh[1] || 'Miktar') + ' / ' + (sh[2] || 'Birim'), s: hsr, o: hsrO }, { c: cFiy, v: sh[3] || 'Birim Fiyat', s: hsr, o: hsrO }, { c: cTop, v: sh[4] || 'Satır Toplamı', s: hsr, o: hsrO }] });
+                        if (false) rows.push({ h: 15, cells: [{ c: 0, v: sh[0] || 'Stok / Malzeme Adı', s: hs, span: nameSpan }, { c: cMik, v: (sh[1] || 'Miktar') + ' / ' + (sh[2] || 'Birim'), s: hsr, o: hsrO }, { c: cFiy, v: sh[3] || 'Birim Fiyat', s: hsr, o: hsrO }, { c: cTop, v: sh[4] || 'Satır Toplamı', s: hsr, o: hsrO }] });
                     }
                     Array.from(sub.tBodies).flatMap(tb => Array.from(tb.rows)).forEach(r => {
                         const cs = Array.from(r.cells).map(x => x.innerText.replace(/\s+/g, ' ').trim());
@@ -10120,7 +10120,7 @@
             if ((Number(c.acilisBorc) || 0) > 0 || (Number(c.acilisAlacak) || 0) > 0) {
                 list.push({
                     source: 'DEVIR', refId: c.id, tarih: (db.sirket.calismaYili || new Date().getFullYear()) + '-01-01',
-                    belgeNo: 'DEVİR', tur: 'Açılış Devri', aciklama: 'Dönem Başı Açılış Bakiyesi',
+                    belgeNo: 'DEVİR', tur: 'Açılış Devri', aciklama: String(c.acilisAciklama || '').trim() || 'Dönem Başı Açılış Bakiyesi',
                     borc: Number(c.acilisBorc) || 0, alacak: Number(c.acilisAlacak) || 0
                 });
             }
@@ -10247,6 +10247,7 @@
                     <div class="form-group"><label>Ödeme Vadesi (Gün)</label><input type="number" id="edCariVade" class="win-input" value="${Number(c.vadeGun) || 0}"></div>
                     <div class="form-group"><label>Açılış Borç (₺)</label><input type="number" step="0.01" id="edCariBorc" class="win-input" value="${c.acilisBorc}"></div>
                     <div class="form-group"><label>Açılış Alacak (₺)</label><input type="number" step="0.01" id="edCariAlacak" class="win-input" value="${c.acilisAlacak}"></div>
+                    <div class="form-group" style="grid-column: span 2;"><label>Açılış Bakiyesi Açıklaması</label><input type="text" id="edCariAcilisAcik" class="win-input" value="${escHtml(c.acilisAciklama || '')}" placeholder="Dönem Başı Açılış Bakiyesi"></div>
                 </div>`,
                 function() {
                     const unvan = document.getElementById('edCariUnvan').value.trim();
@@ -10261,7 +10262,8 @@
                         adres: document.getElementById('edCariAdres').value.trim(),
                         vadeGun: Number(document.getElementById('edCariVade').value) || 0,
                         acilisBorc: Number(document.getElementById('edCariBorc').value) || 0,
-                        acilisAlacak: Number(document.getElementById('edCariAlacak').value) || 0
+                        acilisAlacak: Number(document.getElementById('edCariAlacak').value) || 0,
+                        acilisAciklama: (document.getElementById('edCariAcilisAcik')?.value || '').trim()
                     };
                     closeEditModal();
                     if (!hasAccess) {
@@ -14751,7 +14753,7 @@ function editPersonelModal(prsId) {
 
                     const colWidths = new Array(maxCols).fill(isSub ? 64 : (maxCols >= 8 ? 62 : 78));
                     const isNumCol = new Array(maxCols).fill(false);
-                    const fBase = isSub ? 12 : (maxCols >= 9 ? 12 : (maxCols >= 8 ? 13 : 14));
+                    const fBase = isSub ? 13 : (maxCols >= 9 ? 12.5 : (maxCols >= 8 ? 13.5 : 14.5));
                     const maxColCap = maxCols >= 8 ? 175 : 260;
                     curP.ctx.font = `bold ${fBase}px "Segoe UI", Arial, sans-serif`;
                     directRows.forEach(tr => {
@@ -14798,6 +14800,7 @@ function editPersonelModal(prsId) {
                         const cells = Array.from(tr.cells);
                         const isHeader = cells.every(c => c.tagName === 'TH') && cells.length > 1;
                         const _cz = isSub;
+                        if (_cz && isHeader) return;
                         if (_cz && isHeader && window._ornekStil === 'cizgisiz_basliksiz') return;
                         const isParent = tr.classList.contains('parent-row');
                         const rowBgRaw = tr.style.background || tr.style.backgroundColor || '';
@@ -14821,7 +14824,7 @@ function editPersonelModal(prsId) {
                             return wrapText(curP.ctx, txt, cellSpansW[idx] - 12);
                         });
                         const maxLines = Math.max(...cellLines.map(cl => cl.length), 1);
-                        const lineH = (_cz ? 14 : (maxCols >= 8 ? 16.5 : 18)) * (window.__pdfSik || 1);
+                        const lineH = (_cz ? 15.5 : (maxCols >= 8 ? 17 : 18.5)) * (window.__pdfSik || 1);
                         const rowH = maxLines * lineH + (_cz ? 4 : 10) * (window.__pdfSik || 1);
                         ensureSpace(rowH);
 
@@ -15003,8 +15006,7 @@ function editPersonelModal(prsId) {
                         if (alt) { ctx.fillStyle = '#64748b'; ctx.font = F(0, 13); ctx.fillText(alt, cx, y + 72); }
                     });
                     y += 104;
-                    ctx.textAlign = 'left'; ctx.fillStyle = '#94a3b8'; ctx.font = F(0, 11.5);
-                    ctx.fillText('Bu dekont işletmenin kendi ön muhasebe kaydından oluşturulmuştur; banka dekontu yerine geçmez.', X, y);
+                    ctx.textAlign = 'left';
                     curP.y = y + 16;
                 }
 
@@ -15420,7 +15422,6 @@ function editPersonelModal(prsId) {
                     <div style="border:2px solid #1e3a8a; background:#eff6ff; margin-top:12px; padding:10px 14px;"><div style="display:grid; grid-template-columns:1fr auto; align-items:center;"><strong style="font-size:12px; color:#334155;">${isGiris ? 'TAHSİL EDİLEN TUTAR' : 'ÖDENEN TUTAR'}</strong><strong style="font-size:22px; color:#1e3a8a;">${escHtml(dk.tutar)}</strong></div><div style="font-size:11.5px; color:#475569; margin-top:4px;">Yalnız: ${escHtml(dk.yaziyla)}</div></div>
                     ${dk.bakiye ? `<div style="font-size:12px; margin-top:8px; color:#475569;">İşlem sonrası cari bakiye: <strong style="color:#0f172a;">${escHtml(dk.bakiye)}</strong></div>` : ''}
                     <div style="display:grid; grid-template-columns:1fr 1fr; text-align:center; margin-top:40px; font-size:12px;"><div><div style="border-top:1px solid #94a3b8; width:70%; margin:0 auto; padding-top:4px;"><strong>Düzenleyen / Yetkili</strong><br><span style="color:#64748b;">${escHtml(dk.kullanici)}</span></div></div><div><div style="border-top:1px solid #94a3b8; width:70%; margin:0 auto; padding-top:4px;"><strong>${isGiris ? 'Ödeyen (İmza)' : 'Teslim Alan (İmza)'}</strong></div></div></div>
-                    <div style="font-size:10px; color:#94a3b8; margin-top:18px;">Bu dekont işletmenin kendi ön muhasebe kaydından oluşturulmuştur; banka dekontu yerine geçmez.</div>
                 </div>`;
                 triggerPrintHtml(`${baslik} (${kh.belgeNo})`, bodyHtml);
             } else if (kaynakTip === 'STOK') {
@@ -15721,7 +15722,7 @@ function editPersonelModal(prsId) {
                 const rowsHtml = buildErpCariRowsHtml(movs, detailed, false);
                 const info = `<div style="margin-bottom:8px; padding:6px; background:#f8fafc; border:1px solid #cbd5e1;"><strong>Cari Hesap:</strong> ${escHtml(c.unvan)} (${escHtml(c.id)}) | Tel: ${escHtml(c.telefon)} | <strong>Güncel Net Bakiye:</strong> ${fmtMoney(Math.abs(sum.bakiye))} ${sum.bakiye>0?'(BORÇLU)':sum.bakiye<0?'(ALACAKLI)':''}${hasDetailFilter ? `<br><strong>Filtre Toplamı:</strong> Borç: ${fmtMoney(filtB)} | Alacak: ${fmtMoney(filtA)}` : ''}</div>`;
                 const extraTh = detailed ? '<th>Kasa</th><th>Proje / Şantiye</th>' : '';
-                const footer = `<div class="tot-footer"><span>LİSTELENEN HAREKET TOPLAMI</span><span>Borç: ${fmtMoney(filtB)} &nbsp;|&nbsp; Alacak: ${fmtMoney(filtA)} &nbsp;|&nbsp; Net Bakiye: ${fmtMoney(Math.abs(filtB-filtA))}</span></div>`;
+                const footer = `<div class="tot-footer"><span>LİSTELENEN HAREKET TOPLAMI</span><span>Borç: ${fmtMoney(filtB)} &nbsp;|&nbsp; Alacak: ${fmtMoney(filtA)} &nbsp;|&nbsp; Net Bakiye: ${fmtMoney(Math.abs(filtB-filtA))}${filtB > filtA ? ' (B)' : filtA > filtB ? ' (A)' : ''}</span></div>`;
                 triggerPrintHtml(`${detailed ? 'DETAYLI ' : ''}CARİ HESAP EKSTRESİ - ${c.unvan}`, `${info}<table class="erp-main"><thead><tr><th>İşlem Türü</th><th>Tarih</th><th>Belge No</th>${extraTh}<th>Açıklama</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Bakiye</th></tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`, false);
             }
         }
