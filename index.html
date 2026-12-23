@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.11</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.12</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -3455,6 +3455,12 @@
 
         // ---------- Fişten tek kalem silme / fişin tamamını silme ----------
 
+
+
+
+
+        // Her yerden (fiş listesi, stok ekstreleri, cari ekstresi, proje malzeme) aynı fiş düzenleme ekranı açılır
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4029,7 +4035,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.11';
+        const APP_VERSION = '2027.4.12';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -5269,6 +5275,57 @@
                 db.projeGiderleri = db.projeGiderleri.filter(pg => pg.stokRefId !== sh.id);
             }
             return true;
+        }
+
+        function editStokKalemModal(shId) {
+            const sh = db.stokHareketleri.find(x => x.id === shId);
+            if (!sh) return;
+            if (sh.faturaId) return showToast('ℹ️ Bu kalem bir faturaya bağlıdır. Faturalar ekranından düzenleyin.', true);
+            const hasAccess = canModifyRecord(sh);
+            const stk = db.stoklar.find(s => s.id === sh.stokId);
+            const cariOpts = `<option value="">-- Cari Seçimsiz --</option>` + db.cariler.map(c => `<option value="${escHtml(c.id)}" ${c.id===sh.cariId?'selected':''}>${escHtml(c.id)} - ${escHtml(c.unvan)}</option>`).join('');
+            const projeOpts = `<option value="">-- Proje Yok --</option>` + db.projeler.map(p => `<option value="${escHtml(p.id)}" ${p.id===sh.projeId?'selected':''}>${escHtml(p.kod)} - ${escHtml(p.ad)}</option>`).join('');
+            openEditModal(
+                (hasAccess ? '✏️ Stok Hareketi Düzenle (' : '🛡️ Yönetici Onaylı Stok Hareketi Düzenleme Talebi (') + escHtml(sh.belgeNo) + ')',
+                `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; padding:8px 10px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:12.5px;">
+                    <span>Fiş No: <strong>${escHtml(sh.belgeNo)}</strong></span>
+                    <button type="button" class="win-btn win-btn-sm" style="margin-left:auto;" onclick="closeEditModal(); editStokFisModal('${jsq(sh.belgeNo)}', '${sh.tip}')">📄 Fiş No / Tarih / Cari'yi tüm fiş için düzenle</button>
+                </div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Tarih</label><input type="date" id="edShTarih" class="win-input" value="${escHtml(sh.tarih)}"></div>
+                    <div class="form-group"><label>Malzeme / Ürün (yanlış girildiyse değiştirin)</label>${buildSmartCombo('edShStok', (() => { const it = stokComboItemsFor(null); if (stk && !it.some(x => x.value === stk.id)) it.unshift({ value: stk.id, label: stk.ad, name: stk.ad, meta: 'Pasif', searchExtra: stk.barkod || '' }); return it; })(), sh.stokId, 'Ürün adı yazın...', `onEdShStokChange(value, '${sh.tip}', ${sh.isIade ? `'${escHtml(sh.iadeTipi || '')}'` : "''"})`)}</div>
+                    <div class="form-group"><label>İlgili Cari (Başka Cariye Aktar)</label><select id="edShCari" class="win-select">${cariOpts}</select></div>
+                    <div class="form-group"><label>İlgili Proje / Şantiye</label><select id="edShProje" class="win-select">${projeOpts}</select></div>
+                    <div class="form-group"><label>Miktar</label><input type="number" step="0.01" id="edShMiktar" class="win-input" value="${Number(sh.miktar) || 0}"></div>
+                    <div class="form-group"><label>Birim Fiyat (₺)</label><input type="number" step="0.01" id="edShFiyat" class="win-input" value="${Number(sh.birimFiyat) || 0}"></div>
+                    <div class="form-group"><label>Açıklama</label><input type="text" id="edShAciklama" class="win-input" value="${escHtml(sh.aciklama)}"></div>
+                </div>`,
+                function() {
+                    const payload = {
+                        tarih: document.getElementById('edShTarih').value || sh.tarih,
+                        cariId: document.getElementById('edShCari').value,
+                        projeId: document.getElementById('edShProje').value,
+                        miktar: Number(document.getElementById('edShMiktar').value) || 0,
+                        birimFiyat: Number(document.getElementById('edShFiyat').value) || 0,
+                        aciklama: document.getElementById('edShAciklama').value.trim(),
+                        stokId: document.getElementById('edShStok').value
+                    };
+                    if (!payload.stokId) return showToast('Lütfen listeden bir ürün seçin!', true);
+                    if (payload.miktar <= 0) return showToast('Miktar 0\'dan büyük olmalıdır!', true);
+                    closeEditModal();
+                    if (!hasAccess) {
+                        requestAdminApproval('Stok Hareketi', sh.id, 'DUZENLE', `"${sh.belgeNo}" stok hareketi düzenleme talebi`, payload);
+                        return;
+                    }
+                    showConfirmModal('Stok Hareketi Güncelleme Onayı', `"${escHtml(sh.belgeNo)}" stok hareketi güncellensin mi?`, function() {
+                        const r = coreUpdateStokHareket(sh.id, payload);
+                        if (r !== true) return showToast('⛔ ' + r, true);
+                        saveDB();
+                        showToast('✅ Stok hareketi güncellendi.');
+                        openModule(currentModule || 'stok', currentSubTab || 'ekstre_giris');
+                    });
+                }
+            );
         }
 
         function coreDeleteStokHareket(shId) {
@@ -7907,7 +7964,7 @@
             window._cariEkstreGrup = 'ALL';
         }
 
-        function editStokFisModal(belgeNo, tip) {
+        function editStokFisModal(belgeNo, tip, odakId) {
             const rows = db.stokHareketleri.filter(x => x.belgeNo === belgeNo && x.tip === tip);
             if (!rows.length) return showToast('Fiş bulunamadı (silinmiş olabilir).', true);
             if (rows.some(x => x.faturaId)) return showToast('ℹ️ Bu fiş bir faturaya bağlı. Faturalar ekranından faturayı düzenleyin.', true);
@@ -7919,7 +7976,7 @@
             const ortakAciklama = rows.every(x => (x.aciklama || '') === (f.aciklama || '')) ? (f.aciklama || '') : '';
             const kalemHtml = rows.map((r, i) => {
                 const s = db.stoklar.find(x => x.id === r.stokId);
-                return `<tr><td>${i + 1}</td><td>${escHtml(s ? s.ad : r.stokId)}</td><td class="text-right">${r.miktar} ${escHtml(s ? s.birim : '')}</td><td class="text-right">${fmtMoney(r.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(r2((Number(r.miktar) || 0) * (Number(r.birimFiyat) || 0)))}</td><td class="text-center"><button type="button" class="win-btn win-btn-sm" title="Bu kalemi düzenle (ürün, miktar, fiyat)" onclick="closeEditModal(); editStokHareketModal('${jsq(r.id)}')">✏️</button><button type="button" class="win-btn win-btn-danger win-btn-sm" title="Bu kalemi fişten sil" onclick="deleteStokFisKalem('${jsq(r.id)}')">🗑️</button></td></tr>`;
+                return `<tr${r.id === odakId ? ' style="background:#fef9c3; font-weight:700;" title="Seçtiğiniz kalem"' : ''}><td>${i + 1}</td><td>${escHtml(s ? s.ad : r.stokId)}</td><td class="text-right">${r.miktar} ${escHtml(s ? s.birim : '')}</td><td class="text-right">${fmtMoney(r.birimFiyat)}</td><td class="text-right font-bold">${fmtMoney(r2((Number(r.miktar) || 0) * (Number(r.birimFiyat) || 0)))}</td><td class="text-center"><button type="button" class="win-btn win-btn-sm" title="Bu kalemi düzenle (ürün, miktar, fiyat)" onclick="closeEditModal(); editStokKalemModal('${jsq(r.id)}')">✏️</button><button type="button" class="win-btn win-btn-danger win-btn-sm" title="Bu kalemi fişten sil" onclick="deleteStokFisKalem('${jsq(r.id)}', true)">🗑️</button></td></tr>`;
             }).join('');
             openEditModal(`✏️ ${isIade ? 'İade Fişi' : (tip === 'GIRIS' ? 'Stok Giriş Fişi' : 'Stok Çıkış Fişi')} Düzenle (${belgeNo})`,
                 `<div class="form-grid">
@@ -7997,11 +8054,11 @@
             return true;
         }
 
-        function deleteStokFisKalem(shId) {
+        function deleteStokFisKalem(shId, reopen) {
             const sh = db.stokHareketleri.find(x => x.id === shId);
             if (!sh) return;
             if (sh.faturaId) return showToast('ℹ️ Bu kalem bir faturaya bağlıdır. Faturalar ekranından düzenleyin.', true);
-            if (!canModifyRecord(sh)) { closeEditModal(); return deleteStokHareket(shId); }
+            if (!canModifyRecord(sh)) { closeEditModal(); requestAdminApproval('Stok Hareketi', sh.id, 'SIL', `"${sh.belgeNo}" (${sh.miktar} adet) stok hareketini silme talebi`); return; }
             const stk = db.stoklar.find(s => s.id === sh.stokId);
             const belgeNo = sh.belgeNo, tip = sh.tip;
             const kalemSayisi = db.stokHareketleri.filter(x => x.belgeNo === belgeNo && x.tip === tip).length;
@@ -8016,7 +8073,7 @@
                     saveDB();
                     showToast('🗑️ Kalem fişten silindi, stok geri alındı.');
                     openModule(currentModule || 'stok', currentSubTab || 'fis_giris');
-                    if (!son) setTimeout(() => editStokFisModal(belgeNo, tip), 50);
+                    if (!son && reopen) setTimeout(() => editStokFisModal(belgeNo, tip), 50);
                 });
         }
 
@@ -8032,6 +8089,14 @@
                 showToast(`🗑️ ${belgeNo} fişi silindi.`);
                 openModule(currentModule || 'stok', currentSubTab || 'fis_giris');
             });
+        }
+
+        function _filtersAreDefault() {
+            const f = window._filters || {};
+            const d = { cariListe: { q: '', grup: 'ALL' }, cariEkstre: { q: '', start: '', end: '', yon: 'ALL' }, kasaRapor: { q: '', start: '', end: '', tip: 'ALL', tur: 'ALL' }, stokKart: { q: '', durum: 'ALL', sadeceKritik: false }, stokHareket: { q: '', start: '', end: '', cariId: 'ALL' }, projeOzet: { q: '', start: '', end: '' }, teklifArsiv: { q: '', tur: 'ALL', durum: 'ALL' }, personelKart: { q: '', durum: 'ALL', ucretTipi: 'ALL' } };
+            if (JSON.stringify(f) !== JSON.stringify(d)) return false;
+            try { if (_faturaListeFiltre.q || _faturaListeFiltre.tip !== 'ALL' || _faturaListeFiltre.start || _faturaListeFiltre.end) return false; } catch (e) {}
+            return (window._cariEkstreGrup || 'ALL') === 'ALL';
         }
 
         // ============================================================
@@ -8687,6 +8752,7 @@
 
         function renderWelcomeDashboard() {
             try { resetAllSearchFilters(); } catch (e) {}
+            window._asyLastView = null;
             currentModule = '';
             currentSubTab = '';
             document.querySelectorAll('#iconToolbar .tool-btn').forEach(b => b.classList.remove('active'));
@@ -8959,6 +9025,19 @@
             else if (mod === 'fatura') renderFaturaModule(subTab || 'satis');
             else if (mod === 'rapor') renderRaporModule(subTab || 'hatirlatma');
             try { upgradeSelectsToCombo(document.getElementById('workspace')); } catch (e) {}
+            // Sayfa (sekme) veya görüntülenen cari değişince arama / filtre kutuları sıfırlanır
+            try {
+                const _at = document.querySelector('#workspace .win-tab.active');
+                const _vk = mod + '|' + (_at ? _at.textContent.trim() : (subTab || '')) + '|' + (typeof selectedCariId !== 'undefined' ? selectedCariId : '');
+                const _prev = window._asyLastView;
+                window._asyLastView = _vk;
+                if (_prev && _prev !== _vk && !window._asyResetting && !_filtersAreDefault()) {
+                    resetAllSearchFilters();
+                    window._asyResetting = true;
+                    try { window.openModule(mod, subTab); } finally { window._asyResetting = false; }
+                    return;
+                }
+            } catch (e) {}
             if (_scrollSnap) restoreWorkspaceScroll(_scrollSnap);
             else { const _w = document.getElementById('workspace'); if (_w) _w.scrollTop = 0; }
         };
@@ -11186,51 +11265,9 @@
             const sh = db.stokHareketleri.find(x => x.id === shId);
             if (!sh) return;
             if (sh.faturaId) return showToast('ℹ️ Bu kalem bir faturaya bağlıdır. Faturalar ekranından düzenleyin.', true);
-            const hasAccess = canModifyRecord(sh);
-            const stk = db.stoklar.find(s => s.id === sh.stokId);
-            const cariOpts = `<option value="">-- Cari Seçimsiz --</option>` + db.cariler.map(c => `<option value="${escHtml(c.id)}" ${c.id===sh.cariId?'selected':''}>${escHtml(c.id)} - ${escHtml(c.unvan)}</option>`).join('');
-            const projeOpts = `<option value="">-- Proje Yok --</option>` + db.projeler.map(p => `<option value="${escHtml(p.id)}" ${p.id===sh.projeId?'selected':''}>${escHtml(p.kod)} - ${escHtml(p.ad)}</option>`).join('');
-            openEditModal(
-                (hasAccess ? '✏️ Stok Hareketi Düzenle (' : '🛡️ Yönetici Onaylı Stok Hareketi Düzenleme Talebi (') + escHtml(sh.belgeNo) + ')',
-                `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; padding:8px 10px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:12.5px;">
-                    <span>Fiş No: <strong>${escHtml(sh.belgeNo)}</strong></span>
-                    <button type="button" class="win-btn win-btn-sm" style="margin-left:auto;" onclick="closeEditModal(); editStokFisModal('${jsq(sh.belgeNo)}', '${sh.tip}')">📄 Fiş No / Tarih / Cari'yi tüm fiş için düzenle</button>
-                </div>
-                <div class="form-grid">
-                    <div class="form-group"><label>Tarih</label><input type="date" id="edShTarih" class="win-input" value="${escHtml(sh.tarih)}"></div>
-                    <div class="form-group"><label>Malzeme / Ürün (yanlış girildiyse değiştirin)</label>${buildSmartCombo('edShStok', (() => { const it = stokComboItemsFor(null); if (stk && !it.some(x => x.value === stk.id)) it.unshift({ value: stk.id, label: stk.ad, name: stk.ad, meta: 'Pasif', searchExtra: stk.barkod || '' }); return it; })(), sh.stokId, 'Ürün adı yazın...', `onEdShStokChange(value, '${sh.tip}', ${sh.isIade ? `'${escHtml(sh.iadeTipi || '')}'` : "''"})`)}</div>
-                    <div class="form-group"><label>İlgili Cari (Başka Cariye Aktar)</label><select id="edShCari" class="win-select">${cariOpts}</select></div>
-                    <div class="form-group"><label>İlgili Proje / Şantiye</label><select id="edShProje" class="win-select">${projeOpts}</select></div>
-                    <div class="form-group"><label>Miktar</label><input type="number" step="0.01" id="edShMiktar" class="win-input" value="${Number(sh.miktar) || 0}"></div>
-                    <div class="form-group"><label>Birim Fiyat (₺)</label><input type="number" step="0.01" id="edShFiyat" class="win-input" value="${Number(sh.birimFiyat) || 0}"></div>
-                    <div class="form-group"><label>Açıklama</label><input type="text" id="edShAciklama" class="win-input" value="${escHtml(sh.aciklama)}"></div>
-                </div>`,
-                function() {
-                    const payload = {
-                        tarih: document.getElementById('edShTarih').value || sh.tarih,
-                        cariId: document.getElementById('edShCari').value,
-                        projeId: document.getElementById('edShProje').value,
-                        miktar: Number(document.getElementById('edShMiktar').value) || 0,
-                        birimFiyat: Number(document.getElementById('edShFiyat').value) || 0,
-                        aciklama: document.getElementById('edShAciklama').value.trim(),
-                        stokId: document.getElementById('edShStok').value
-                    };
-                    if (!payload.stokId) return showToast('Lütfen listeden bir ürün seçin!', true);
-                    if (payload.miktar <= 0) return showToast('Miktar 0\'dan büyük olmalıdır!', true);
-                    closeEditModal();
-                    if (!hasAccess) {
-                        requestAdminApproval('Stok Hareketi', sh.id, 'DUZENLE', `"${sh.belgeNo}" stok hareketi düzenleme talebi`, payload);
-                        return;
-                    }
-                    showConfirmModal('Stok Hareketi Güncelleme Onayı', `"${escHtml(sh.belgeNo)}" stok hareketi güncellensin mi?`, function() {
-                        const r = coreUpdateStokHareket(sh.id, payload);
-                        if (r !== true) return showToast('⛔ ' + r, true);
-                        saveDB();
-                        showToast('✅ Stok hareketi güncellendi.');
-                        openModule(currentModule || 'stok', currentSubTab || 'ekstre_giris');
-                    });
-                }
-            );
+            const rows = db.stokHareketleri.filter(x => x.belgeNo === sh.belgeNo && x.tip === sh.tip);
+            if (!rows.every(x => canModifyRecord(x))) return editStokKalemModal(shId);
+            editStokFisModal(sh.belgeNo, sh.tip, shId);
         }
 
         function transferHareketCariModal(kaynakTip, refId) {
@@ -11306,6 +11343,7 @@
                 requestAdminApproval('Stok Hareketi', sh.id, 'SIL', `"${sh.belgeNo}" (${sh.miktar} adet) stok hareketini silme talebi`);
                 return;
             }
+            if (typeof deleteStokFisKalem === 'function') return deleteStokFisKalem(shId, false);
             const stk = db.stoklar.find(s => s.id === sh.stokId);
             showConfirmModal('Stok Hareketi Silme Onayı', `"${escHtml(sh.belgeNo)}" (${escHtml(stk ? stk.ad : '')} - ${sh.miktar} adet) stok hareketini silmek istediğinize emin misiniz?`, function() {
                 const r = coreDeleteStokHareket(shId);
