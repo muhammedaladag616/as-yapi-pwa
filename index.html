@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.12</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.13</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -3461,6 +3461,10 @@
 
         // Her yerden (fiş listesi, stok ekstreleri, cari ekstresi, proje malzeme) aynı fiş düzenleme ekranı açılır
 
+
+
+        // ---------- Proje ekstresi: malzeme maliyeti dahil / hariç ----------
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4035,7 +4039,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.12';
+        const APP_VERSION = '2027.4.13';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -8099,6 +8103,20 @@
             return (window._cariEkstreGrup || 'ALL') === 'ALL';
         }
 
+        function isProjeMalzemePg(pg) {
+            if (!pg || (pg.yon || 'GIDER') !== 'GIDER') return false;
+            if (pg.stokRefId) return true;
+            if (pg.faturaRef) {
+                const f = (db.faturalar || []).find(x => x.id === pg.faturaRef);
+                return Boolean(f && (f.kalemler || []).some(k => k.stokId));
+            }
+            return false;
+        }
+
+        function prjMalzemeHaric() { return window._prjMalzeme === 'HARIC'; }
+
+        function prjMalzemeEtiket() { return prjMalzemeHaric() ? 'Malzeme maliyeti hariç' : 'Malzeme maliyeti dahil'; }
+
         // ============================================================
         // 3. KULLANICI GİRİŞİ, YETKİLENDİRME VE SİSTEMDEN ÇIKIŞ
         // ============================================================
@@ -11383,7 +11401,7 @@
 
             if (tab === 'ozet') {
                 const fPo = window._filters.projeOzet;
-                const filtered = db.projeGiderleri.filter(pg => {
+                const _prjAll = db.projeGiderleri.filter(pg => {
                     if (selectedProjeFilterId !== 'ALL' && pg.projeId !== selectedProjeFilterId) return false;
                     if (selectedProjeCariFilter !== 'ALL' && pg.cariId !== selectedProjeCariFilter) return false;
                     const yon = pg.yon || 'GIDER';
@@ -11393,6 +11411,10 @@
                     const c = db.cariler.find(x => x.id === pg.cariId);
                     return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan);
                 });
+                const _mzHaric = prjMalzemeHaric();
+                const filtered = _mzHaric ? _prjAll.filter(pg => !isProjeMalzemePg(pg)) : _prjAll;
+                let _ozGelir = 0, _ozMalz = 0, _ozDiger = 0;
+                _prjAll.forEach(pg => { const a = Number(pg.tutar) || 0; if ((pg.yon || 'GIDER') === 'GELIR') _ozGelir += a; else if (isProjeMalzemePg(pg)) _ozMalz += a; else _ozDiger += a; });
 
                 let topGelir = 0, topGider = 0;
                 const rows = filtered.map(pg => {
@@ -11420,7 +11442,7 @@
                 }).join('');
 
                 const netKar = Math.round((topGelir - topGider) * 100) / 100;
-                const hasPoFilter = Boolean(fPo.q || fPo.start || fPo.end || selectedProjeFilterId !== 'ALL' || selectedProjeCariFilter !== 'ALL' || selectedProjeYonFilter !== 'ALL');
+                const hasPoFilter = Boolean(fPo.q || fPo.start || fPo.end || selectedProjeFilterId !== 'ALL' || selectedProjeCariFilter !== 'ALL' || selectedProjeYonFilter !== 'ALL' || _mzHaric);
 
                 body = `
                     <div class="panel-box">
@@ -11439,7 +11461,7 @@
                             </div>
                             <div class="form-group"><label>Başlangıç Tarihi</label><input type="date" class="win-input" value="${escHtml(fPo.start)}" onblur="if(window._filters.projeOzet.start!==this.value){window._filters.projeOzet.start=this.value; openModule('proje','ozet');}"></div>
                             <div class="form-group"><label>Bitiş Tarihi</label><input type="date" class="win-input" value="${escHtml(fPo.end)}" onblur="if(window._filters.projeOzet.end!==this.value){window._filters.projeOzet.end=this.value; openModule('proje','ozet');}"></div>
-                            <button type="button" class="win-btn win-btn-sm" onclick="selectedProjeFilterId='ALL'; selectedProjeCariFilter='ALL'; selectedProjeYonFilter='ALL'; resetFilterGroup('projeOzet', ()=>openModule('proje','ozet'))">🧹 Tümünü Sıfırla</button>
+                            <button type="button" class="win-btn win-btn-sm" onclick="selectedProjeFilterId='ALL'; selectedProjeCariFilter='ALL'; selectedProjeYonFilter='ALL'; window._prjMalzeme='DAHIL'; resetFilterGroup('projeOzet', ()=>openModule('proje','ozet'))">🧹 Tümünü Sıfırla</button>
                         </div>
                         <div class="form-grid" style="margin-bottom:8px;">
                             <div class="form-group"><label>Proje / Şantiye Filtresi</label>${buildSmartCombo('cmbPrjFilter', projeComboItems, selectedProjeFilterId, 'Proje adı veya kodu...', "selectedProjeFilterId=value; openModule('proje','ozet');")}</div>
@@ -11451,19 +11473,26 @@
                                     <option value="GIDER" ${selectedProjeYonFilter==='GIDER'?'selected':''}>🔴 Sadece Giderler / Maliyetler</option>
                                 </select>
                             </div>
+                            <div class="form-group"><label>Malzeme Maliyeti</label>
+                                <select id="prjMalzemeSec" class="win-select" style="${_mzHaric ? 'border-color:#d97706; background:#fffbeb; font-weight:700;' : ''}" onchange="window._prjMalzeme=this.value; openModule('proje','ozet')">
+                                    <option value="DAHIL" ${!_mzHaric ? 'selected' : ''}>📦 Dahil (genel toplam maliyet)</option>
+                                    <option value="HARIC" ${_mzHaric ? 'selected' : ''}>🚫 Hariç (sadece ödemeler / taşeron)</option>
+                                </select>
+                            </div>
                         </div>
                         ${hasPoFilter ? `
                             <div class="filter-summary-strip">
-                                <span>🔎 <strong>Filtrelenen Proje Hareketleri (${filtered.length} Satır):</strong></span>
+                                <span>🔎 <strong>Filtrelenen Proje Hareketleri (${filtered.length} Satır${_mzHaric ? ' · malzeme hariç' : ''}):</strong></span>
                                 <span>Gelir Toplamı: <strong>+${fmtMoney(topGelir)}</strong></span>
                                 <span>Gider Toplamı: <strong>-${fmtMoney(topGider)}</strong></span>
                                 <span>Net Proje Kâr / Zarar: <strong>${fmtMoney(netKar)}</strong></span>
                             </div>
                         ` : ''}
                         <div class="summary-cards" style="margin-bottom:8px;">
-                            <div class="stat-box green"><div class="stat-label">TOPLAM PROJE GELİRİ (+)</div><div class="stat-val amt-pos">+${fmtMoney(topGelir)}</div></div>
-                            <div class="stat-box red"><div class="stat-label">TOPLAM PROJE GİDERİ (-)</div><div class="stat-val amt-neg">-${fmtMoney(topGider)}</div></div>
-                            <div class="stat-box ${netKar >= 0 ? 'green' : 'red'}"><div class="stat-label">NET PROJE KÂR / ZARAR DURUMU</div><div class="stat-val ${netKar >= 0 ? 'amt-pos' : 'amt-neg'}">${fmtMoney(netKar)}</div></div>
+                            <div class="stat-box green"><div class="stat-label">PROJE GELİRİ (+)</div><div class="stat-val amt-pos">+${fmtMoney(_ozGelir)}</div></div>
+                            <div class="stat-box red"><div class="stat-label">ÖDEMELER / TAŞERON / DİĞER (-)</div><div class="stat-val amt-neg">-${fmtMoney(_ozDiger)}</div></div>
+                            <div class="stat-box red" style="${_mzHaric ? 'opacity:.55;' : ''}"><div class="stat-label">MALZEME MALİYETİ (-)${_mzHaric ? ' · toplama dahil değil' : ''}</div><div class="stat-val amt-neg">-${fmtMoney(_ozMalz)}</div></div>
+                            <div class="stat-box ${netKar >= 0 ? 'green' : 'red'}"><div class="stat-label">NET KÂR / ZARAR (${_mzHaric ? 'MALZEME HARİÇ' : 'MALZEME DAHİL'})</div><div class="stat-val ${netKar >= 0 ? 'amt-pos' : 'amt-neg'}">${fmtMoney(netKar)}</div></div>
                         </div>
                         <div class="table-wrap">
                             <table class="win-table">
@@ -15357,6 +15386,7 @@ function editPersonelModal(prsId) {
                 if (selectedProjeCariFilter !== 'ALL' && pg.cariId !== selectedProjeCariFilter) return false;
                 const yon = pg.yon || 'GIDER';
                 if (selectedProjeYonFilter !== 'ALL' && yon !== selectedProjeYonFilter) return false;
+                if (prjMalzemeHaric() && isProjeMalzemePg(pg)) return false;
                 if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
                 const p = db.projeler.find(x => x.id === pg.projeId);
                 const c = db.cariler.find(x => x.id === pg.cariId);
@@ -15375,8 +15405,8 @@ function editPersonelModal(prsId) {
                 return `<tr class="parent-row"><td style="white-space:nowrap;">${escHtml(fmtDateTR(pg.tarih))}</td>${extraCols}<td><span class="badge-prj">${escHtml(p?p.ad:pg.projeId)}</span></td><td>${yon==='GELIR'?'GELİR (+)':'GİDER (-)'}</td><td>${escHtml(pg.kategori)}</td><td>${escHtml(c?c.unvan:'-')}</td><td>${escHtml(pg.aciklama)}</td><td class="text-right font-bold ${yon==='GELIR'?'amt-pos':'amt-neg'}">${yon==='GELIR'?'+':'-'}${fmtMoney(amt)}</td></tr>`;
             }).join('');
             const extraTh = detailed ? '<th>Proje Kodu</th><th>Kaynak (Kasa / Stok)</th>' : '';
-            const footer = `<div class="tot-footer"><span>PROJE GENEL ÖZETİ (${filtered.length} Kayıt)</span><span>Gelir: +${fmtMoney(topGelir)} &nbsp;|&nbsp; Gider: -${fmtMoney(topGider)} &nbsp;|&nbsp; Net: ${fmtMoney(topGelir - topGider)}</span></div>`;
-            triggerPrintHtml(detailed ? 'DETAYLI PROJE & TAŞERON GELİR-GİDER EKSTRESİ' : 'PROJE & TAŞERON GELİR-GİDER EKSTRESİ', `<table class="erp-main"><thead><tr><th>Tarih</th>${extraTh}<th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
+            const footer = `<div class="tot-footer"><span>PROJE GENEL ÖZETİ (${filtered.length} Kayıt · ${prjMalzemeEtiket()})</span><span>Gelir: +${fmtMoney(topGelir)} &nbsp;|&nbsp; Gider: -${fmtMoney(topGider)} &nbsp;|&nbsp; Net: ${fmtMoney(topGelir - topGider)}</span></div>`;
+            triggerPrintHtml((detailed ? 'DETAYLI PROJE & TAŞERON GELİR-GİDER EKSTRESİ' : 'PROJE & TAŞERON GELİR-GİDER EKSTRESİ') + (prjMalzemeHaric() ? ' (MALZEME HARİÇ)' : ''), `<table class="erp-main"><thead><tr><th>Tarih</th>${extraTh}<th>Proje</th><th>Yön</th><th>Kategori</th><th>Cari / Taşeron</th><th>Açıklama</th><th class="text-right">Tutar</th></tr></thead><tbody>${rows}</tbody></table>${footer}`, false);
         }
 
         function printTeklifBelge(id) {
@@ -15549,12 +15579,13 @@ function editPersonelModal(prsId) {
                 if (selectedProjeCariFilter !== 'ALL' && pg.cariId !== selectedProjeCariFilter) return false;
                 const yon = pg.yon || 'GIDER';
                 if (selectedProjeYonFilter !== 'ALL' && yon !== selectedProjeYonFilter) return false;
+                if (prjMalzemeHaric() && isProjeMalzemePg(pg)) return false;
                 if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
                 const p = db.projeler.find(x => x.id === pg.projeId);
                 const c = db.cariler.find(x => x.id === pg.cariId);
                 return matchesKeyword(fPo.q, pg.kategori, pg.aciklama, p?.kod, p?.ad, c?.unvan);
             }).sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))).map(pg => { const g = (pg.yon || 'GIDER') === 'GELIR'; return [pg.tarih, _xlProje(pg.projeId), pg.kategori, pg.cariId ? _xlCari(pg.cariId) : '', pg.aciklama, g ? r2(pg.tutar) : '', g ? '' : r2(pg.tutar)]; });
-            downloadExcelTable(`Proje_Gelir_Gider_${todayStr()}`, ['Tarih', 'Proje / Şantiye', 'Kategori', 'Cari', 'Açıklama', 'Gelir Tutarı', 'Gider Tutarı'], rows, { title: 'Proje Gelir / Gider Ekstresi' + (selectedProjeFilterId !== 'ALL' ? ' - ' + _xlProje(selectedProjeFilterId) : ''), sub: _xlFiltreNot(fPo.start, fPo.end, fPo.q) });
+            downloadExcelTable(`Proje_Gelir_Gider_${todayStr()}`, ['Tarih', 'Proje / Şantiye', 'Kategori', 'Cari', 'Açıklama', 'Gelir Tutarı', 'Gider Tutarı'], rows, { title: 'Proje Gelir / Gider Ekstresi' + (selectedProjeFilterId !== 'ALL' ? ' - ' + _xlProje(selectedProjeFilterId) : ''), sub: _xlFiltreNot(fPo.start, fPo.end, fPo.q) + ' | ' + prjMalzemeEtiket() });
         }
 
         // ============================================================
