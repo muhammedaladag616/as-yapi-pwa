@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.22</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.23</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -3594,6 +3594,9 @@
 
         // ---------- Kayıtlı fişe yeni kalem ekleme ----------
 
+
+        // ---------- Proje ekranında kaydın gerçek türü (malzeme alışı / sevkiyat / iade / fatura) ----------
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4168,7 +4171,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.22';
+        const APP_VERSION = '2027.4.23';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -8900,6 +8903,8 @@
             const pg = db.projeGiderleri.find(x => x.id === pgId);
             if (!pg) return showToast('Proje kaydı bulunamadı!', true);
             if (pg.kasaRefId && db.kasaHareketleri.some(k => k.id === pg.kasaRefId)) return printHareketDekont('KASA', pg.kasaRefId);
+            if (pg.stokRefId && db.stokHareketleri.some(x => x.id === pg.stokRefId)) return printHareketDekont('STOK', pg.stokRefId);
+            if (pg.faturaRef && (db.faturalar || []).some(x => x.id === pg.faturaRef)) return printFatura(pg.faturaRef);
             const p = db.projeler.find(x => x.id === pg.projeId);
             const c = db.cariler.find(x => x.id === pg.cariId);
             const gelir = (pg.yon || 'GIDER') === 'GELIR';
@@ -9109,6 +9114,28 @@
                     setTimeout(() => editStokFisModal(belgeNo, tip), 60);
                 });
             const b = document.getElementById('editModalSaveBtn'); if (b) b.textContent = '➕ Kalemi Ekle';
+        }
+
+        function pgYonRozeti(pg) {
+            const yon = pg.yon || 'GIDER';
+            const B = (cls, t) => `<span class="badge ${cls}">${t}</span>`;
+            if (pg.stokRefId) {
+                const sh = db.stokHareketleri.find(x => x.id === pg.stokRefId);
+                if (sh && sh.isIade) return B('badge-amber', sh.iadeTipi === 'ALIS_IADE' ? '↩️ MALZEME İADESİ (TEDARİKÇİYE)' : '↩️ MALZEME İADESİ (GERİ GELEN)');
+                if (sh) return B('badge-red', sh.tip === 'GIRIS' ? '📦 MALZEME ALIŞI' : '🚚 MALZEME SEVKİYATI');
+            }
+            if (pg.faturaRef) {
+                const f = (db.faturalar || []).find(x => x.id === pg.faturaRef);
+                if (f) return B(f.tip === 'SATIS' ? 'badge-green' : f.tip === 'ALIS' ? 'badge-red' : 'badge-amber', f.tip === 'SATIS' ? '🧾 SATIŞ FATURASI' : f.tip === 'ALIS' ? '🧾 ALIŞ FATURASI' : f.tip === 'ALIS_IADE' ? '↩️ ALIŞ İADE FATURASI' : '↩️ SATIŞ İADE FATURASI');
+            }
+            return B(yon === 'GELIR' ? 'badge-green' : 'badge-red', yon === 'GELIR' ? '🟢 GELİR / HAKEDİŞ' : '🔴 GİDER / MALİYET');
+        }
+
+        function shYonRozeti(sh) {
+            const B = (cls, t) => `<span class="badge ${cls}">${t}</span>`;
+            if (sh.isIade) return sh.iadeTipi === 'ALIS_IADE' || sh.tip === 'CIKIS' ? B('badge-amber', '↩️ Alış İadesi (Tedarikçiye)') : B('badge-amber', '↩️ İade (Geri Gelen)');
+            const ft = sh.faturaId ? ' – Faturalı' : '';
+            return sh.tip === 'GIRIS' ? B('badge-green', '🟢 Alış / Gelen Malzeme' + ft) : B('badge-red', '🔴 Sevk / Giden Malzeme' + ft);
         }
 
         // ============================================================
@@ -12440,7 +12467,7 @@
                 const _mzHaric = prjMalzemeHaric();
                 const filtered = _mzHaric ? _prjAll.filter(pg => !isProjeMalzemePg(pg)) : _prjAll;
                 let _ozGelir = 0, _ozMalz = 0, _ozDiger = 0;
-                _prjAll.forEach(pg => { const a = Number(pg.tutar) || 0; if ((pg.yon || 'GIDER') === 'GELIR') _ozGelir += a; else if (isProjeMalzemePg(pg)) _ozMalz += a; else _ozDiger += a; });
+                _prjAll.forEach(pg => { const a = Number(pg.tutar) || 0; const g = (pg.yon || 'GIDER') === 'GELIR'; if (isProjeMalzemePg(pg)) _ozMalz += g ? -a : a; else if (g) _ozGelir += a; else _ozDiger += a; });
 
                 let topGelir = 0, topGider = 0;
                 const rows = filtered.map(pg => {
@@ -12454,7 +12481,7 @@
                         <tr>
                             <td>${escHtml(fmtDateTR(pg.tarih))}</td>
                             <td class="font-bold">${escHtml(p ? p.kod + ' - ' + p.ad : pg.projeId)}</td>
-                            <td><span class="badge ${yon === 'GELIR' ? 'badge-green' : 'badge-red'}">${yon === 'GELIR' ? '🟢 GELİR / HAKEDİŞ' : '🔴 GİDER / MALİYET'}</span></td>
+                            <td>${pgYonRozeti(pg)}</td>
                             <td><span class="badge badge-blue">${escHtml(pg.kategori)}</span></td>
                             <td>${escHtml(c ? c.unvan : '-')}</td>
                             <td>${escHtml(pg.aciklama)}</td>
@@ -12549,9 +12576,7 @@
                     const s = db.stoklar.find(x => x.id === sh.stokId);
                     const tutar = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
                     if (sh.tip === 'GIRIS') topGirisTut += tutar; else topCikisTut += tutar;
-                    const yonBadge = sh.isIade
-                        ? (sh.tip === 'GIRIS' ? '<span class="badge badge-amber">↩️ Satış İadesi (Giriş)</span>' : '<span class="badge badge-amber">↩️ Alış İadesi (Çıkış)</span>')
-                        : (sh.tip === 'GIRIS' ? '<span class="badge badge-green">🟢 Gelen Malzeme (Giriş)</span>' : '<span class="badge badge-red">🔴 Giden Malzeme (Çıkış)</span>');
+                    const yonBadge = shYonRozeti(sh);
                     return `
                         <tr class="${sh.tip === 'GIRIS' ? 'row-stok-giris' : 'row-stok-cikis'}">
                             <td>${escHtml(fmtDateTR(sh.tarih))}</td>
@@ -12564,6 +12589,7 @@
                             <td class="text-right">${fmtMoney(sh.birimFiyat)}</td>
                             <td class="text-right font-bold">${fmtMoney(tutar)}</td>
                             <td class="text-center" style="white-space:nowrap;">
+                                <button type="button" class="win-btn win-btn-primary win-btn-sm" title="İrsaliye / Fiş Yazdır" onclick="${sh.faturaId ? `printFatura('${jsq(sh.faturaId)}')` : `printHareketDekont('STOK', '${sh.id}')`}">🖨️</button>
                                 <button type="button" class="win-btn win-btn-sm" title="Düzenle / Proje Değiştir" onclick="editStokHareketModal('${sh.id}')">✏️</button>
                                 <button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteStokHareket('${sh.id}')">🗑️</button>
                             </td>
