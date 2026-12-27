@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.23</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.24</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -3597,6 +3597,16 @@
 
         // ---------- Proje ekranında kaydın gerçek türü (malzeme alışı / sevkiyat / iade / fatura) ----------
 
+
+
+        // ---------- Proje yön filtresi (gelir / gider / malzeme alışı / sevkiyat / iade / fatura) ----------
+
+
+
+
+
+        // Cari ekstresinde çek / senet kaydında evrakın güncel durumu görünür (Portföyde / Karşılıksız Çıktı / Tahsil Edildi)
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4171,7 +4181,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.23';
+        const APP_VERSION = '2027.4.24';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -6435,13 +6445,19 @@
 
         function raporKarZarar(start, end) {
             const inR = d => matchesDateRange(d, start, end);
-            let satisFatura = 0, satisIade = 0, fisSatis = 0, fisIade = 0, sozlesme = 0, smm = 0, hizmetGider = 0, taseron = 0, personel = 0, genelGider = 0, projeGider = 0, carisizGelir = 0, belgesizOdeme = 0;
+            let satisFatura = 0, satisIade = 0, fisSatis = 0, fisIade = 0, sozlesme = 0, smm = 0, hizmetGider = 0, taseron = 0, personel = 0, genelGider = 0, projeGider = 0, carisizGelir = 0, belgesizOdeme = 0, projeMalzeme = 0;
             (db.faturalar || []).forEach(f => {
                 if (f.iptal || !inR(f.tarih)) return;
                 const t = calcFaturaTotals(f.kalemler, f.tevkifat);
                 if (f.tip === 'SATIS') satisFatura += t.araToplamNet;
                 if (f.tip === 'SATIS_IADE') satisIade += t.araToplamNet;
                 if (f.tip === 'ALIS' || f.tip === 'ALIS_IADE') (f.kalemler || []).forEach((k, i) => { if (!k.stokId) hizmetGider += (f.tip === 'ALIS' ? 1 : -1) * t.satirlar[i].net; });
+            });
+            db.stokHareketleri.forEach(sh => {
+                if (!inR(sh.tarih) || !sh.projeId) return;
+                const tut = (Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0);
+                if (sh.tip === 'GIRIS' && !sh.isIade) projeMalzeme += tut;
+                if (sh.isIade && sh.tip === 'CIKIS') projeMalzeme -= tut;
             });
             db.stokHareketleri.forEach(sh => {
                 if (!inR(sh.tarih)) return;
@@ -6462,6 +6478,7 @@
             db.stokHareketleri.forEach(sh => { if (sh.cariId && sh.tip === 'GIRIS') belgeliCari.add(sh.cariId); });
             db.teklifler.forEach(t => { if (t.cariId && t.onayDurumu === 'Sözleşme Cariye İşlendi') belgeliCari.add(t.cariId); });
             db.projeGiderleri.forEach(pg => { if (pg.cariId && pg.cariyeIsle) belgeliCari.add(pg.cariId); });
+            db.cariler.forEach(c => { if ((Number(c.acilisAlacak) || 0) > 0 || (Number(c.acilisBorc) || 0) > 0 || String(c.tip || '').includes('Ortak')) belgeliCari.add(c.id); });
             db.kasaHareketleri.forEach(kh => {
                 if (!kh.kasaId || !inR(kh.tarih) || kh.virmanRef || kh.cariVirmanRef || kh.prsRefId || kh.vadeliSettleRef || kh.vadeliRefId || kh.vadeliIadeRef || kh.faturaRef || kh.taksitRef) return;
                 if (kh.odemeTuru === 'Cari Virman' || kh.odemeTuru === 'Hesap Kapatma' || kh.odemeTuru === 'Çek İadesi' || String(kh.id).startsWith('KH-IADE-')) return;
@@ -6479,7 +6496,8 @@
             const gelir = r2(satisFatura - satisIade + fisSatis - fisIade + sozlesme + carisizGelir);
             smm = r2(smm);
             const brut = r2(gelir - smm);
-            const gider = r2(hizmetGider + taseron + personel + genelGider + projeGider + belgesizOdeme);
+            projeMalzeme = r2(projeMalzeme);
+            const gider = r2(hizmetGider + taseron + personel + genelGider + projeGider + belgesizOdeme + projeMalzeme);
             const net = r2(brut - gider);
             const L = (a, b, cls = '') => `<tr class="${cls}"><td>${a}</td><td class="text-right">${fmtMoney(b)}</td></tr>`;
             const html = `
@@ -6494,7 +6512,7 @@
                     ${L('<strong>NET SATIŞLAR</strong>', gelir, 'grand')}
                     ${L('(-) Satılan Malın Maliyeti (ortalama maliyet)', -smm)}
                     ${L('<strong>BRÜT SATIŞ KÂRI</strong>', brut, 'grand')}
-                    ${hizmetGider ? L('(-) Alış Faturalarındaki Hizmet / Gider Kalemleri', -hizmetGider) : ''}${taseron ? L('(-) Taşeron Sözleşmeleri', -taseron) : ''}${personel ? L('(-) Personel Maaş Tahakkukları', -personel) : ''}${genelGider ? L('(-) Carisiz Kasa Giderleri (Genel Gider)', -genelGider) : ''}${projeGider ? L('(-) Kasasız Proje Gider Kayıtları', -projeGider) : ''}${belgesizOdeme ? L('(-) Faturasız Usta / Taşeron Ödemeleri', -belgesizOdeme) : ''}
+                    ${hizmetGider ? L('(-) Alış Faturalarındaki Hizmet / Gider Kalemleri', -hizmetGider) : ''}${taseron ? L('(-) Taşeron Sözleşmeleri', -taseron) : ''}${personel ? L('(-) Personel Maaş Tahakkukları', -personel) : ''}${genelGider ? L('(-) Carisiz Kasa Giderleri (Genel Gider)', -genelGider) : ''}${projeGider ? L('(-) Kasasız Proje Gider Kayıtları', -projeGider) : ''}${belgesizOdeme ? L('(-) Faturasız Usta / Taşeron Ödemeleri', -belgesizOdeme) : ''}${projeMalzeme ? L('(-) Projeye Doğrudan Alınan Malzeme (iadeler düşülmüş)', -projeMalzeme) : ''}
                     ${L('<strong>DÖNEM NET SONUCU</strong>', net, 'grand')}
                 </tbody></table></div>
                 <p style="font-size:10.5px; color:#64748b; margin-top:6px;">Tüm tutarlar KDV hariçtir. Bu bir yönetim raporudur; resmi gelir tablosu değildir. Amortisman, vergi ve kayıt dışı giderler dahil değildir.</p>`;
@@ -8231,7 +8249,7 @@
                 if (selectedProjeFilterId !== 'ALL' && pg.projeId !== selectedProjeFilterId) return false;
                 if (selectedProjeCariFilter !== 'ALL' && pg.cariId !== selectedProjeCariFilter) return false;
                 const yon = pg.yon || 'GIDER';
-                if (selectedProjeYonFilter !== 'ALL' && yon !== selectedProjeYonFilter) return false;
+                if (!pgYonFiltreUyar(pg, selectedProjeYonFilter)) return false;
                 if (prjMalzemeHaric() && isProjeMalzemePg(pg)) return false;
                 if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
                 const p = db.projeler.find(x => x.id === pg.projeId);
@@ -9136,6 +9154,41 @@
             if (sh.isIade) return sh.iadeTipi === 'ALIS_IADE' || sh.tip === 'CIKIS' ? B('badge-amber', '↩️ Alış İadesi (Tedarikçiye)') : B('badge-amber', '↩️ İade (Geri Gelen)');
             const ft = sh.faturaId ? ' – Faturalı' : '';
             return sh.tip === 'GIRIS' ? B('badge-green', '🟢 Alış / Gelen Malzeme' + ft) : B('badge-red', '🔴 Sevk / Giden Malzeme' + ft);
+        }
+
+        function pgYonKodu(pg) {
+            if (pg.stokRefId) {
+                const sh = db.stokHareketleri.find(x => x.id === pg.stokRefId);
+                if (sh && sh.isIade) return 'IADE';
+                if (sh) return sh.tip === 'GIRIS' ? 'MALZEME_ALIS' : 'MALZEME_SEVK';
+            }
+            if (pg.faturaRef) {
+                const f = (db.faturalar || []).find(x => x.id === pg.faturaRef);
+                if (f && (f.tip === 'ALIS_IADE' || f.tip === 'SATIS_IADE')) return 'IADE';
+                return 'FATURA';
+            }
+            return 'ELLE';
+        }
+
+        function pgYonFiltreUyar(pg, f) {
+            if (!f || f === 'ALL') return true;
+            if (f === 'GELIR' || f === 'GIDER') return (pg.yon || 'GIDER') === f;
+            return pgYonKodu(pg) === f;
+        }
+
+        function shYonKodu(sh) { return sh.isIade ? 'IADE' : (sh.tip === 'GIRIS' ? 'GIRIS' : 'CIKIS'); }
+
+        function shYonFiltreUyar(sh) { const f = window._prjMalzYon || 'ALL'; return f === 'ALL' || shYonKodu(sh) === f; }
+
+        function cekDurumluAciklama(kh) {
+            let t = khAciklama(kh);
+            try {
+                if (kh.vadeliRefId) {
+                    const v = (db.vadeliIslemler || []).find(x => x.id === kh.vadeliRefId);
+                    if (v) t = String(t).replace(/\s*\((Portföye alındı)\)\s*$/, '').replace(/\s*-\s*Portföye alındı\]$/, ']') + ` [Durum: ${v.durum}]`;
+                }
+            } catch (e) {}
+            return t;
         }
 
         // ============================================================
@@ -10649,7 +10702,7 @@
                     source: 'KASA', refId: kh.id, tarih: kh.tarih, belgeNo: kh.belgeNo,
                     kasaId: kh.kasaId || '', projeId: kh.projeId || '', kullanici: kh.kullanici || '',
                     tur: turLabel,
-                    aciklama: (khAciklama(kh) + dovizNot).trim(),
+                    aciklama: (cekDurumluAciklama(kh) + dovizNot).trim(),
                     borc: kh.tip === 'CIKIS' ? amt : 0,
                     alacak: kh.tip === 'GIRIS' ? amt : 0
                 });
@@ -12458,7 +12511,7 @@
                     if (selectedProjeFilterId !== 'ALL' && pg.projeId !== selectedProjeFilterId) return false;
                     if (selectedProjeCariFilter !== 'ALL' && pg.cariId !== selectedProjeCariFilter) return false;
                     const yon = pg.yon || 'GIDER';
-                    if (selectedProjeYonFilter !== 'ALL' && yon !== selectedProjeYonFilter) return false;
+                    if (!pgYonFiltreUyar(pg, selectedProjeYonFilter)) return false;
                     if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
                     const p = db.projeler.find(x => x.id === pg.projeId);
                     const c = db.cariler.find(x => x.id === pg.cariId);
@@ -12515,7 +12568,7 @@
                             </div>
                             <div class="form-group"><label>Başlangıç Tarihi</label><input type="date" class="win-input" value="${escHtml(fPo.start)}" onblur="if(window._filters.projeOzet.start!==this.value){window._filters.projeOzet.start=this.value; openModule('proje','ozet');}"></div>
                             <div class="form-group"><label>Bitiş Tarihi</label><input type="date" class="win-input" value="${escHtml(fPo.end)}" onblur="if(window._filters.projeOzet.end!==this.value){window._filters.projeOzet.end=this.value; openModule('proje','ozet');}"></div>
-                            <button type="button" class="win-btn win-btn-sm" onclick="selectedProjeFilterId='ALL'; selectedProjeCariFilter='ALL'; selectedProjeYonFilter='ALL'; window._prjMalzeme='DAHIL'; resetFilterGroup('projeOzet', ()=>openModule('proje','ozet'))">🧹 Tümünü Sıfırla</button>
+                            <button type="button" class="win-btn win-btn-sm" onclick="selectedProjeFilterId='ALL'; selectedProjeCariFilter='ALL'; selectedProjeYonFilter='ALL'; window._prjMalzeme='DAHIL'; window._prjMalzYon='ALL'; resetFilterGroup('projeOzet', ()=>openModule('proje','ozet'))">🧹 Tümünü Sıfırla</button>
                         </div>
                         <div class="form-grid" style="margin-bottom:8px;">
                             <div class="form-group"><label>Proje / Şantiye Filtresi</label>${buildSmartCombo('cmbPrjFilter', projeComboItems, selectedProjeFilterId, 'Proje adı veya kodu...', "selectedProjeFilterId=value; openModule('proje','ozet');")}</div>
@@ -12525,6 +12578,11 @@
                                     <option value="ALL" ${selectedProjeYonFilter==='ALL'?'selected':''}>Tümü (Gelir + Gider)</option>
                                     <option value="GELIR" ${selectedProjeYonFilter==='GELIR'?'selected':''}>🟢 Sadece Gelirler / Hakedişler</option>
                                     <option value="GIDER" ${selectedProjeYonFilter==='GIDER'?'selected':''}>🔴 Sadece Giderler / Maliyetler</option>
+                                    <option value="MALZEME_ALIS" ${selectedProjeYonFilter==='MALZEME_ALIS'?'selected':''}>📦 Malzeme Alışları</option>
+                                    <option value="MALZEME_SEVK" ${selectedProjeYonFilter==='MALZEME_SEVK'?'selected':''}>🚚 Malzeme Sevkiyatları</option>
+                                    <option value="IADE" ${selectedProjeYonFilter==='IADE'?'selected':''}>↩️ İadeler (malzeme + fatura)</option>
+                                    <option value="FATURA" ${selectedProjeYonFilter==='FATURA'?'selected':''}>🧾 Faturalar</option>
+                                    <option value="ELLE" ${selectedProjeYonFilter==='ELLE'?'selected':''}>✍️ Ödeme / Hakediş / Elle Girilenler</option>
                                 </select>
                             </div>
                             <div class="form-group"><label>Malzeme Maliyeti</label>
@@ -12563,6 +12621,7 @@
                     if (selectedProjeFilterId !== 'ALL' && sh.projeId !== selectedProjeFilterId) return false;
                     if (selectedProjeCariFilter !== 'ALL' && sh.cariId !== selectedProjeCariFilter) return false;
                     if (!matchesDateRange(sh.tarih, fPo.start, fPo.end)) return false;
+                    if (!shYonFiltreUyar(sh)) return false;
                     const p = db.projeler.find(x => x.id === sh.projeId);
                     const c = db.cariler.find(x => x.id === sh.cariId);
                     const s = db.stoklar.find(x => x.id === sh.stokId);
@@ -12602,6 +12661,12 @@
                         <div class="panel-title">
                             <span>📦 PROJE / ŞANTİYE GELEN VE GİDEN MALZEME EKSTRESİ (${shList.length} Hareket)</span>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <select class="win-select" style="width:auto;" title="Yön" onchange="window._prjMalzYon=this.value; openModule('proje','malzeme')">
+                                    <option value="ALL" ${(window._prjMalzYon || 'ALL') === 'ALL' ? 'selected' : ''}>Tüm Yönler</option>
+                                    <option value="GIRIS" ${window._prjMalzYon === 'GIRIS' ? 'selected' : ''}>🟢 Alış / Gelen Malzeme</option>
+                                    <option value="CIKIS" ${window._prjMalzYon === 'CIKIS' ? 'selected' : ''}>🔴 Sevk / Giden Malzeme</option>
+                                    <option value="IADE" ${window._prjMalzYon === 'IADE' ? 'selected' : ''}>↩️ İadeler</option>
+                                </select>
                                 <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printProjeMalzemeEkstre(false)">🖨️ Malzeme Ekstresini Yazdır / PDF</button>
                                 <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printProjeMalzemeEkstre(true)">📄 Detaylı Malzeme Ekstresi PDF</button>
                                 <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportProjeMalzemeExcel()">📊 Malzeme Excel (.xlsx)</button>
@@ -12761,7 +12826,7 @@
             db.projeGiderleri.push(_pgRec);
             saveDB();
             showToast(yon === 'GELIR' ? '✅ Proje geliri kaydedildi.' : '✅ Proje gideri kaydedildi.');
-            openModule('proje', 'ozet');
+            openModule('proje', currentSubTab || 'gider');
         }
 
         function deleteProjeGider(pgId) {
@@ -12777,7 +12842,7 @@
                 if (r !== true) return showToast('⛔ ' + r, true);
                 saveDB();
                 showToast('🗑️ Proje kaydı silindi.');
-                openModule('proje', 'ozet');
+                openModule(currentModule || 'proje', currentSubTab || 'ozet');
             });
         }
 
@@ -16450,6 +16515,7 @@ function editPersonelModal(prsId) {
                 if (selectedProjeFilterId !== 'ALL' && sh.projeId !== selectedProjeFilterId) return false;
                 if (selectedProjeCariFilter !== 'ALL' && sh.cariId !== selectedProjeCariFilter) return false;
                 if (!matchesDateRange(sh.tarih, fPo.start, fPo.end)) return false;
+                if (!shYonFiltreUyar(sh)) return false;
                 const p = db.projeler.find(x => x.id === sh.projeId);
                 const c = db.cariler.find(x => x.id === sh.cariId);
                 const s = db.stoklar.find(x => x.id === sh.stokId);
@@ -16487,7 +16553,7 @@ function editPersonelModal(prsId) {
                 if (selectedProjeFilterId !== 'ALL' && pg.projeId !== selectedProjeFilterId) return false;
                 if (selectedProjeCariFilter !== 'ALL' && pg.cariId !== selectedProjeCariFilter) return false;
                 const yon = pg.yon || 'GIDER';
-                if (selectedProjeYonFilter !== 'ALL' && yon !== selectedProjeYonFilter) return false;
+                if (!pgYonFiltreUyar(pg, selectedProjeYonFilter)) return false;
                 if (prjMalzemeHaric() && isProjeMalzemePg(pg)) return false;
                 if (!matchesDateRange(pg.tarih, fPo.start, fPo.end)) return false;
                 const p = db.projeler.find(x => x.id === pg.projeId);
