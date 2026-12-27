@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.20</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.21</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -1813,7 +1813,7 @@
                     <p style="font-size:11px; color:#475569; margin-bottom:8px;">Diğer cihazda <strong>Ayarlar → Bulut → 📲 Yeni Cihaz Eşle</strong> ile oluşturduğunuz kodu ve PIN'i girin:</p>
                     <div class="form-group" style="margin-bottom:6px;"><label>📲 Eşleme Kodu</label><textarea id="loginPairCode" class="win-textarea" rows="3" placeholder="ASYP1.xxxxx..." style="font-family:Consolas,monospace; font-size:10.5px;"></textarea></div>
                     <div style="display:flex; gap:6px; align-items:flex-end; margin-bottom:8px;">
-                        <div class="form-group" style="flex:1;"><label>PIN (6 hane)</label><input type="text" id="loginPairPin" class="win-input" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+                        <div class="form-group" style="flex:1;"><label>PIN (10 karakter)</label><input type="text" id="loginPairPin" class="win-input" maxlength="12" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase; letter-spacing:2px;"></div>
                         <button type="button" class="win-btn win-btn-primary" onclick="applyPairingCode()">🔓 Kodu Çöz</button>
                     </div>
                     <details style="margin-bottom:6px;"><summary style="cursor:pointer; font-size:11px; color:#475569;">Gelişmiş: bilgileri elle gir</summary><div style="padding-top:6px;">
@@ -1891,8 +1891,8 @@
                     var t = d.transaction('kv', 'readwrite'), s = t.objectStore('kv');
                     if (v === Q.DEL) s.delete(k); else s.put(v, k);
                     t.oncomplete = function () { res(); };
-                    t.onerror = t.onabort = function () { try { console.error('IndexedDB yazma hatası', k, t.error); } catch (e) {} res(); };
-                } catch (e) { res(); }
+                    t.onerror = t.onabort = function () { try { console.error('IndexedDB yazma hatası', k, t.error); } catch (e) {} window.__asyKayitHata = (window.__asyKayitHata || 0) + 1; try { if (typeof showToast === 'function') showToast('⚠️ Veri cihaza YAZILAMADI! Son değişiklik kaydedilmemiş olabilir. Programı kapatıp yeniden açın ve bir yedek alın.', true); } catch (e2) {} res(); };
+                } catch (e) { window.__asyKayitHata = (window.__asyKayitHata || 0) + 1; try { if (typeof showToast === 'function') showToast('⚠️ Veri cihaza YAZILAMADI! Programı yeniden başlatın.', true); } catch (e2) {} res(); }
             });
         }
         window.__asyIdbPut = function (k, v) {
@@ -2050,11 +2050,10 @@
                     if (!key) continue;
                     if (key.startsWith(BG_STORAGE_KEY + '_')) { ASY_LS.removeItem(key); continue; }
                     if (key.startsWith('AS_YAPI_TASLAK_')) { ASY_LS.removeItem(key); continue; }
-                    // Listede olmayan (gizlenmiş / eski) şirket kopyaları
+                    // Listede olmayan şirket kopyaları ARTIK OTOMATİK SİLİNMEZ (şirket listesi bozulursa veri kaybı olmasın diye).
+                    // Bunlar arşivde kalır; silme yalnızca yönetici onayıyla (Ayarlar → Şirketler) yapılır.
                     if (/^AS_YAPI_DB_\d+$/.test(key) && !live.has(key)) {
-                        ASY_LS.removeItem(key);
-                        try { ASY_LS.removeItem(cfgPrefix + key); } catch (e) {}
-                        try { ASY_LS.removeItem(THEME_STORAGE_KEY + '_' + key); } catch (e) {}
+                        try { (window.__asySahipsizSirket = window.__asySahipsizSirket || new Set()).add(key); } catch (e) {}
                     }
                 }
             } catch (e) {}
@@ -2509,6 +2508,11 @@
             try {
                 return normalizeDb(JSON.parse(raw));
             } catch (e) {
+                const bozukKey = 'AS_YAPI_BOZUK_' + STORAGE_KEY + '_' + Date.now();
+                try { if (window.__ASY_IDB) window.__ASY_IDB.set(bozukKey, raw); if (window.__asyIdbPut) window.__asyIdbPut(bozukKey, raw); else ASY_LS.setItem(bozukKey, raw); } catch (e2) {}
+                window.__asyBozukVeri = bozukKey;
+                setTimeout(() => { try { showToast('⚠️ Şirket verisi okunamadı. Bozuk veri silinmeden ayrı saklandı (Ayarlar → Yedekleme). Buluttan veya yedekten geri yükleyin.', true); } catch (e3) {} }, 1500);
+                if (STORAGE_KEY !== DEFAULT_STORAGE_KEY) return makeAwaitingPlaceholder(STORAGE_KEY);
                 return normalizeDb(getDefaultDB());
             }
         }
@@ -3525,6 +3529,60 @@
 
         // ---------- İrsaliye / fiş yazdırma: her yerden aynı dekont görünümü ----------
 
+
+        // ================= 2027.4.21: veri güvenliği, hesap düzeltmeleri, dekontlar =================
+
+
+        // ---------- Otomatik güvenlik yedeği (geri yükleme / şirket silme öncesi) ----------
+        const GUVENLIK_YEDEK_KEY = 'AS_YAPI_GUVENLIK_YEDEK_';
+
+
+
+
+
+
+        // Kalıcı depolama izni (tarayıcının verileri kendiliğinden silmemesi için)
+        (function () {
+            try {
+                if (navigator.storage && navigator.storage.persist) {
+                    navigator.storage.persisted().then(p => {
+                        if (p) { window.__asyKaliciDepo = true; return; }
+                        navigator.storage.persist().then(r => { window.__asyKaliciDepo = !!r; }).catch(() => { window.__asyKaliciDepo = false; });
+                    }).catch(() => {});
+                }
+            } catch (e) {}
+        })();
+
+        // ---------- Yetki şifresi: 1234 yok, 5 hatalı denemede kilit ----------
+        const MASTER_LOCK_KEY = 'AS_YAPI_MASTER_LOCK_V1';
+
+
+
+
+
+        // ---------- Cari devri yapılmış kayıtlar düzenlenemez / silinemez ----------
+
+
+
+
+        // ---------- Puantaj: ayın gerçek gün sayısı ----------
+
+
+
+        // ---------- Banka tarzı dekont (proje ve personel kayıtları için de) ----------
+
+
+
+
+        // ---------- İade fişi kalemi değişince bağlı nakit iade kasa kaydı ----------
+
+
+        // ---------- Kasa ödemesinde proje çift sayım kontrolü ----------
+
+
+
+        // Cihazda gerçek (örnek olmayan) şirket verisi yoksa (yeni kurulum / yeni cihaz) yetki şifresi henüz istenmez
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4099,7 +4157,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.20';
+        const APP_VERSION = '2027.4.21';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -4327,9 +4385,24 @@
         function setMasterRecord(rec) { storageSet(MASTER_PASS_KEY, String(rec || '')); }
 
         async function verifyMasterPass(pw) {
+            const k = _masterKilit();
+            if (k.until && Date.now() < k.until) {
+                try { showToast(`⛔ Çok fazla hatalı yetki şifresi denemesi. ${Math.ceil((k.until - Date.now()) / 60000)} dakika sonra tekrar deneyin.`, true); } catch (e) {}
+                return false;
+            }
             const rec = getMasterRecord();
-            if (!rec) return String(pw) === '1234';
-            return checkPasswordRecord(rec, pw);
+            if (!rec && _cihazdaGercekVeriYok()) return true;
+            if (!rec) {
+                try { showToast('⚠️ Yetki şifresi henüz belirlenmemiş. Yönetici olarak giriş yapıp Ayarlar ekranından yetki şifresini belirleyin.', true); } catch (e) {}
+                return false;
+            }
+            const ok = await checkPasswordRecord(rec, pw);
+            if (ok) { _masterKilitYaz({}); return true; }
+            const fails = (Number(k.fails) || 0) + 1;
+            const o = { fails };
+            if (fails >= 5) o.until = Date.now() + Math.min(60, 5 * Math.pow(2, fails - 5)) * 60000;
+            _masterKilitYaz(o);
+            return false;
         }
 
         function needsSecurityMigration(d) {
@@ -4864,7 +4937,7 @@
                 async function() {
                     const p1 = document.getElementById('fpwNew1').value;
                     const p2 = document.getElementById('fpwNew2').value;
-                    if (p1.length < 4) return showToast('⚠️ Şifre en az 4 karakter olmalıdır!', true);
+                    if (p1.length < 6) return showToast('⚠️ Şifre en az 6 karakter olmalıdır!', true);
                     if (p1 === '1234') return showToast('⚠️ Varsayılan şifre (1234) kullanılamaz!', true);
                     if (p1 !== p2) return showToast('⚠️ Şifreler birbiriyle uyuşmuyor!', true);
                     if (isAuditorReadOnly()) {
@@ -4941,7 +5014,8 @@
             if (!requireAdmin()) return;
             const cfg = getCloudConfig();
             if (!cfg.enabled || !cfg.dbUrl || !cfg.encPass) return showToast('Önce bulut ayarlarını (şifreleme anahtarıyla) kaydedin.', true);
-            const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+            const _pa = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const _pr = crypto.getRandomValues(new Uint8Array(10));
+            const pin = Array.from(_pr, x => _pa[x % _pa.length]).join('');
             const salt = randomCode(1, 8);
             const env = await encryptJson({ u: cfg.dbUrl, k: cfg.syncKey, s: cfg.secret || '', e: cfg.encPass, n: db.sirket.kisaAd, x: Date.now() + 48 * 3600000 }, pin, 'PAIR|' + salt);
             const code = 'ASYP1.' + _b64url(JSON.stringify({ s: salt, i: env.iv, d: env.data, z: env._gz }));
@@ -4968,9 +5042,9 @@
             const showErr = (t) => { if (errEl) { errEl.textContent = t; errEl.style.display = 'block'; } };
             if (errEl) errEl.style.display = 'none';
             const code = (codeEl?.value || '').trim().replace(/\s+/g, '');
-            const pin = (pinEl?.value || '').trim();
+            const pin = (pinEl?.value || '').trim().toUpperCase().replace(/\s+/g, '');
             if (!code.startsWith('ASYP1.')) return showErr('Geçersiz eşleme kodu. Kodu eksiksiz yapıştırın.');
-            if (!/^\d{6}$/.test(pin)) return showErr('PIN 6 haneli olmalıdır.');
+            if (!/^[A-Z0-9]{10}$/.test(pin) && !/^\d{6}$/.test(pin)) return showErr('PIN 10 karakter (harf ve rakam) olmalıdır.');
             try {
                 const o = JSON.parse(_unb64url(code.slice(6)));
                 const data = await decryptJson({ iv: o.i, data: o.d, _gz: o.z }, pin, 'PAIR|' + o.s);
@@ -5027,7 +5101,7 @@
                     if (isAuditorReadOnly()) return showToast('Denetçi hesabının şifresini yönetici değiştirebilir.', true);
                     if (!(await verifyUserPassword(u, document.getElementById('maOld').value))) return showToast('❌ Mevcut şifre hatalı!', true);
                     const p1 = document.getElementById('maNew1').value, p2 = document.getElementById('maNew2').value;
-                    if (p1.length < 4 || p1 === '1234') return showToast('Şifre en az 4 karakter olmalı ve 1234 olmamalıdır!', true);
+                    if (p1.length < 6 || p1 === '123456') return showToast('Şifre en az 6 karakter olmalı ve 123456 gibi basit olmamalıdır!', true);
                     if (p1 !== p2) return showToast('Şifreler uyuşmuyor!', true);
                     await setUserPassword(u, p1);
                     delete u.sifreDegistirmeli;
@@ -5078,7 +5152,7 @@
             if (lock.until && Date.now() < lock.until) return showToast('⛔ Çok fazla hatalı deneme. Lütfen biraz sonra tekrar deneyin.', true);
             const code = (document.getElementById('fgCode').value || '').trim().toUpperCase();
             const p1 = document.getElementById('fgNew1').value, p2 = document.getElementById('fgNew2').value;
-            if (p1.length < 4 || p1 === '1234') return showToast('Şifre en az 4 karakter olmalı ve 1234 olmamalıdır!', true);
+            if (p1.length < 6 || p1 === '123456') return showToast('Şifre en az 6 karakter olmalı ve 123456 gibi basit olmamalıdır!', true);
             if (p1 !== p2) return showToast('Şifreler uyuşmuyor!', true);
             if (!(await checkPasswordRecord(usr.kurtarmaHash, code))) {
                 const fails = (Number(lock.fails) || 0) + 1;
@@ -5101,7 +5175,7 @@
             const lock = getLoginLock('__master__');
             if (lock.until && Date.now() < lock.until) return showToast('⛔ Çok fazla hatalı deneme. Lütfen biraz sonra tekrar deneyin.', true);
             const p1 = document.getElementById('fgMNew').value;
-            if (p1.length < 4 || p1 === '1234') return showToast('Şifre en az 4 karakter olmalı ve 1234 olmamalıdır!', true);
+            if (p1.length < 6 || p1 === '123456') return showToast('Şifre en az 6 karakter olmalı ve 123456 gibi basit olmamalıdır!', true);
             if (!(await verifyMasterPass(document.getElementById('fgMaster').value))) {
                 const fails = (Number(lock.fails) || 0) + 1;
                 setLoginLock('__master__', fails >= 5 ? { fails, until: Date.now() + Math.min(15 * 60000, 30000 * Math.pow(2, fails - 5)) } : { fails });
@@ -5233,9 +5307,9 @@
             if (p.projeId !== undefined) kh.projeId = p.projeId;
             kh.tutar = yeniTutar;
             if (p.aciklama !== undefined) kh.aciklama = p.aciklama;
-            if (p.kur !== undefined) kh.kur = Number(p.kur) || 0;
+            if (p.kur !== undefined && Number(p.kur) > 0) kh.kur = Number(p.kur);
             if (kh.kasaId && kasaDovizOf(kh.kasaId) !== 'TL' && Number(kh.kur) > 0) kh.tutarTL = r2(kh.tutar * kh.kur);
-            else { delete kh.tutarTL; if (!kh.kasaId || kasaDovizOf(kh.kasaId) === 'TL') delete kh.kur; }
+            else if (!kh.kasaId || kasaDovizOf(kh.kasaId) === 'TL') { delete kh.tutarTL; delete kh.kur; }
 
             const existingPg = db.projeGiderleri.find(pg => pg.kasaRefId === kh.id);
             if (kh.projeId) {
@@ -5279,7 +5353,11 @@
             }
             if (kh.vadeliSettleRef) {
                 const v = db.vadeliIslemler.find(x => x.id === kh.vadeliSettleRef);
-                if (v) { v.durum = 'Portföyde'; delete v.settleKhId; }
+                if (v) {
+                    v.durum = v.oncekiDurum || 'Portföyde'; delete v.settleKhId;
+                    if (v.kaldirilanIade) { const geri = { ...v.kaldirilanIade, id: uid('KH-') }; delete geri._m; db.kasaHareketleri.push(geri); }
+                    delete v.kaldirilanIade; delete v.oncekiDurum;
+                }
             }
             const tk = db.taksitler.find(t => (kh.taksitRef && t.id === kh.taksitRef) || (!kh.taksitRef && t.durum === 'Tahsil Edildi' && kh.belgeNo === t.id && String(kh.aciklama || '').startsWith('Taksit Tahsilatı')));
             if (tk) { tk.durum = 'Bekliyor'; tk.odemeTarihi = ''; tk.kasaId = ''; }
@@ -5304,17 +5382,19 @@
             const urunDegisti = Boolean(p.stokId) && p.stokId !== sh.stokId;
             const stk = urunDegisti ? db.stoklar.find(s => s.id === p.stokId) : eskiStk;
             if (urunDegisti && !stk) return 'Seçilen ürün bulunamadı.';
-            const yeniMiktar = r2(p.miktar !== undefined ? p.miktar : sh.miktar);
+            const yeniMiktar = r4(p.miktar !== undefined ? p.miktar : sh.miktar);
             if (yeniMiktar <= 0) return 'Miktar 0\'dan büyük olmalıdır.';
+            const _iadeKh = sh.isIade ? _iadeKasaKaydi(sh) : null;
+            const _eskiTutar = r2((Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0));
             const eskiMiktar = Number(sh.miktar) || 0;
             const yon = sh.tip === 'GIRIS' ? 1 : -1;
             if (urunDegisti) {
                 // Yanlış girilen ürünün stoğu geri alınır, doğru ürüne işlenir
                 if (eskiStk) eskiStk.miktar = r2((Number(eskiStk.miktar) || 0) - yon * eskiMiktar);
-                stk.miktar = r2((Number(stk.miktar) || 0) + yon * yeniMiktar);
+                stk.miktar = r4((Number(stk.miktar) || 0) + yon * yeniMiktar);
                 sh.stokId = stk.id;
             } else if (stk) {
-                stk.miktar = r2((Number(stk.miktar) || 0) + yon * (yeniMiktar - eskiMiktar));
+                stk.miktar = r4((Number(stk.miktar) || 0) + yon * (yeniMiktar - eskiMiktar));
             }
             if (p.tarih) sh.tarih = p.tarih;
             if (p.cariId !== undefined && p.cariId !== sh.cariId) { sh.cariId = p.cariId; delete sh.cariDevredildi; }
@@ -5338,10 +5418,12 @@
             } else if (existingPg) {
                 db.projeGiderleri = db.projeGiderleri.filter(pg => pg.stokRefId !== sh.id);
             }
+            if (_iadeKh) iadeKasaFarkUygula(_iadeKh, r2(tutar - _eskiTutar), sh);
             return true;
         }
 
         function editStokKalemModal(shId) {
+            if (devirKilitli(db.stokHareketleri.find(x => x.id === shId), 'stok kalemi')) return;
             const sh = db.stokHareketleri.find(x => x.id === shId);
             if (!sh) return;
             if (sh.faturaId) return showToast('ℹ️ Bu kalem bir faturaya bağlıdır. Faturalar ekranından düzenleyin.', true);
@@ -5398,8 +5480,8 @@
             if (sh.faturaId) return 'Bu kalem bir faturaya bağlı. Faturalar ekranından faturayı silin veya düzenleyin.';
             const stk = db.stoklar.find(s => s.id === sh.stokId);
             if (stk) {
-                if (sh.tip === 'GIRIS') stk.miktar = r2((Number(stk.miktar) || 0) - (Number(sh.miktar) || 0));
-                else stk.miktar = r2((Number(stk.miktar) || 0) + (Number(sh.miktar) || 0));
+                if (sh.tip === 'GIRIS') stk.miktar = r4((Number(stk.miktar) || 0) - (Number(sh.miktar) || 0));
+                else stk.miktar = r4((Number(stk.miktar) || 0) + (Number(sh.miktar) || 0));
             }
             db.stokHareketleri = db.stokHareketleri.filter(x => x.id !== shId);
             db.projeGiderleri = db.projeGiderleri.filter(pg => pg.stokRefId !== shId);
@@ -5471,6 +5553,7 @@
         function markCariMovementsDevredildi(cariId) {
             db.kasaHareketleri.forEach(kh => { if (kh.cariId === cariId) kh.cariDevredildi = true; });
             db.stokHareketleri.forEach(sh => { if (sh.cariId === cariId) sh.cariDevredildi = true; });
+            (db.projeGiderleri || []).forEach(pg => { if (pg.cariId === cariId && pg.cariyeIsle) pg.cariDevredildi = true; });
             db.teklifler.forEach(t => { if (t.cariId === cariId && t.onayDurumu === 'Sözleşme Cariye İşlendi') t.cariDevredildi = true; });
             (db.faturalar || []).forEach(f => { if (f.cariId === cariId) f.cariDevredildi = true; });
         }
@@ -5639,8 +5722,9 @@
             const note = '<br><br>Güvenlik için bu şirketlerin bulut eşitlemesi <strong>duraklatılır</strong>. Yüklenen veriyi kontrol ettikten sonra Ayarlar → Bulut ekranında <strong>"⬆️ Bu Cihazdakini Esas Al"</strong> ile buluttaki kopyayı bu yedekle değiştirebilirsiniz.';
             if (parsed && parsed._multiCompanyBackup === true && Array.isArray(parsed.companies) && parsed.registry && Array.isArray(parsed.registry.list)) {
                 showConfirmModal('Çoklu Şirket Yedeği Geri Yükleme Onayı',
-                    `"${escHtml(fileName)}" dosyasındaki ${parsed.companies.length} şirket geri yüklenecektir. Mevcut veriler bu yedekle değiştirilir.${note}`,
+                    `"${escHtml(fileName)}" dosyasındaki ${parsed.companies.length} şirket geri yüklenecektir. Yedekteki şirketlerin verileri bu yedekle değiştirilir; listede olup yedekte olmayan şirketlerinize dokunulmaz. İşlemden önce otomatik güvenlik yedeği alınır.${note}`,
                     function() {
+                        try { guvenlikYedegiAl('Çoklu şirket geri yükleme öncesi'); } catch (e) {}
                         let paused = 0;
                         parsed.companies.forEach(item => {
                             if (item.meta && item.meta.storageKey && item.data) {
@@ -5649,7 +5733,12 @@
                                 if (pauseCloud(item.meta.storageKey)) paused++;
                             }
                         });
-                        saveCompanyRegistry(parsed.registry);
+                        const mevcutReg = getCompanyRegistry();
+                        const birlesik = { ...mevcutReg, list: [...(mevcutReg.list || [])] };
+                        parsed.registry.list.forEach(c => { const i = birlesik.list.findIndex(x => x.storageKey === c.storageKey || x.id === c.id); if (i >= 0) birlesik.list[i] = { ...birlesik.list[i], ...c }; else birlesik.list.push(c); });
+                        if (parsed.registry.activeId && birlesik.list.some(c => c.id === parsed.registry.activeId)) birlesik.activeId = parsed.registry.activeId;
+                        saveCompanyRegistry(birlesik);
+                        parsed.registry = birlesik;
                         const active = parsed.registry.list.find(c => c.id === parsed.registry.activeId) || parsed.registry.list[0];
                         if (active) STORAGE_KEY = active.storageKey;
                         db = loadDB();
@@ -5667,6 +5756,7 @@
             showConfirmModal('Yedekten Geri Yükleme Onayı',
                 `"${escHtml(fileName)}" yedek dosyasındaki veriler mevcut şirketin üzerine yazılacaktır.${note}`,
                 function() {
+                    try { guvenlikYedegiAl('Geri yükleme öncesi'); } catch (e) {}
                     const paused = pauseCloud(STORAGE_KEY);
                     const keepUid = db._cmpUid;
                     db = normalizeDb(parsed);
@@ -5989,6 +6079,7 @@
         function cancelFaturaEdit() { faturaDraft = null; openModule('fatura', 'liste'); }
 
         function editFatura(id) {
+            if (devirKilitli((db.faturalar || []).find(x => x.id === id), 'fatura')) return;
             const f = (db.faturalar || []).find(x => x.id === id);
             if (!f) return;
             if (f.donemKapandi) return showToast('⛔ Bu fatura kapanmış bir döneme aittir, düzenlenemez.', true);
@@ -6004,7 +6095,7 @@
         function coreRevertFaturaEffects(f) {
             db.stokHareketleri.filter(sh => sh.faturaId === f.id).forEach(sh => {
                 const stk = db.stoklar.find(s => s.id === sh.stokId);
-                if (stk) stk.miktar = r2((Number(stk.miktar) || 0) + (sh.tip === 'GIRIS' ? -1 : 1) * (Number(sh.miktar) || 0));
+                if (stk) stk.miktar = r4((Number(stk.miktar) || 0) + (sh.tip === 'GIRIS' ? -1 : 1) * (Number(sh.miktar) || 0));
             });
             db.stokHareketleri = db.stokHareketleri.filter(sh => sh.faturaId !== f.id);
             db.projeGiderleri = db.projeGiderleri.filter(pg => pg.faturaRef !== f.id);
@@ -6018,8 +6109,8 @@
                 if (!k.stokId) return;
                 const stk = db.stoklar.find(s => s.id === k.stokId);
                 if (!stk) return;
-                const miktar = r2(k.miktar);
-                stk.miktar = r2((Number(stk.miktar) || 0) + (stokTip === 'GIRIS' ? miktar : -miktar));
+                const miktar = r4(k.miktar);
+                stk.miktar = r4((Number(stk.miktar) || 0) + (stokTip === 'GIRIS' ? miktar : -miktar));
                 const netBirim = miktar ? Math.round((t.satirlar[i].net / miktar) * 10000) / 10000 : 0;
                 const rec = {
                     id: uid('SH-FT-'), faturaId: f.id, tarih: f.tarih, tip: stokTip, stokId: k.stokId, cariId: f.cariId, projeId: f.projeId || '',
@@ -6028,6 +6119,13 @@
                 if (f.tip === 'SATIS_IADE' || f.tip === 'ALIS_IADE') { rec.isIade = true; rec.iadeTipi = f.tip; }
                 db.stokHareketleri.push(rec);
             });
+            if (f.projeId && (f.tip === 'ALIS_IADE' || f.tip === 'SATIS_IADE')) {
+                db.projeGiderleri.push({
+                    id: uid('PG-FT-'), faturaRef: f.id, tarih: f.tarih, projeId: f.projeId, yon: f.tip === 'ALIS_IADE' ? 'GELIR' : 'GIDER',
+                    kategori: f.tip === 'ALIS_IADE' ? 'Alış İadesi (Gider İndirimi)' : 'Satış İadesi (Gelir İndirimi)', cariId: f.cariId, kasaId: '',
+                    tutar: t.araToplamNet, aciklama: `${f.belgeNo} - ${faturaTurLabel(f.tip)}${t.kdvToplam > 0 ? ' (KDV Hariç)' : ''}`, kullanici: f.kullanici
+                });
+            }
             if (f.projeId && (f.tip === 'ALIS' || f.tip === 'SATIS')) {
                 db.projeGiderleri.push({
                     id: uid('PG-FT-'), faturaRef: f.id, tarih: f.tarih, projeId: f.projeId, yon: f.tip === 'ALIS' ? 'GIDER' : 'GELIR',
@@ -6092,7 +6190,7 @@
             Object.assign(f, {
                 tip: d.tip, belgeNo, tarih: d.tarih || todayStr(), vadeTarihi: d.vadeTarihi || '', cariId: d.cariId, projeId: d.projeId || '',
                 aciklama: (d.aciklama || '').trim(), tevkifat: t.kdvToplam > 0 ? (d.tevkifat || '') : '',
-                kalemler: kalemler.map(k => ({ stokId: k.stokId || '', ad: (k.ad || '').trim(), birim: k.birim || 'Adet', miktar: r2(k.miktar), fiyat: Number(k.fiyat) || 0, iskonto: Number(k.iskonto) || 0, kdv: Number(k.kdv) || 0 })),
+                kalemler: kalemler.map(k => ({ stokId: k.stokId || '', ad: (k.ad || '').trim(), birim: k.birim || 'Adet', miktar: r4(k.miktar), fiyat: Number(k.fiyat) || 0, iskonto: Number(k.iskonto) || 0, kdv: Number(k.kdv) || 0 })),
                 araToplamBrut: t.araToplamBrut, iskontoToplam: t.iskontoToplam, araToplamNet: t.araToplamNet, kdvToplam: t.kdvToplam,
                 tevkifatToplam: t.tevkifatToplam, genelToplam: t.genelToplam, kdvOranlari: t.kdvOranlari,
                 odeme: d.pesin ? { kasaId: d.kasaId } : null
@@ -6119,6 +6217,7 @@
         }
 
         function deleteFatura(id) {
+            if (devirKilitli((db.faturalar || []).find(x => x.id === id), 'fatura')) return;
             const f = (db.faturalar || []).find(x => x.id === id);
             if (!f) return;
             if (f.donemKapandi) return showToast('⛔ Bu fatura kapanmış bir döneme aittir, silinemez.', true);
@@ -6321,7 +6420,7 @@
 
         function raporKarZarar(start, end) {
             const inR = d => matchesDateRange(d, start, end);
-            let satisFatura = 0, satisIade = 0, fisSatis = 0, fisIade = 0, sozlesme = 0, smm = 0, hizmetGider = 0, taseron = 0, personel = 0, genelGider = 0, projeGider = 0;
+            let satisFatura = 0, satisIade = 0, fisSatis = 0, fisIade = 0, sozlesme = 0, smm = 0, hizmetGider = 0, taseron = 0, personel = 0, genelGider = 0, projeGider = 0, carisizGelir = 0, belgesizOdeme = 0;
             (db.faturalar || []).forEach(f => {
                 if (f.iptal || !inR(f.tarih)) return;
                 const t = calcFaturaTotals(f.kalemler, f.tevkifat);
@@ -6342,16 +6441,30 @@
                 if (t.tur && t.tur.includes('TAŞERON')) taseron += net; else sozlesme += net;
             });
             db.personelHareketleri.forEach(ph => { if (ph.tip === 'TAHAKKUK' && ph.donem !== 'DEVIR' && inR(ph.tarih)) personel += Number(ph.tutar) || 0; });
+            // Belgesi (alış faturası / stok girişi / sözleşme / kasasız proje kaydı) olmayan carilere yapılan ödemeler (usta, taşeron vb.) doğrudan gider sayılır
+            const belgeliCari = new Set();
+            (db.faturalar || []).forEach(f => { if (!f.iptal && f.cariId && (f.tip === 'ALIS' || f.tip === 'SATIS_IADE')) belgeliCari.add(f.cariId); });
+            db.stokHareketleri.forEach(sh => { if (sh.cariId && sh.tip === 'GIRIS') belgeliCari.add(sh.cariId); });
+            db.teklifler.forEach(t => { if (t.cariId && t.onayDurumu === 'Sözleşme Cariye İşlendi') belgeliCari.add(t.cariId); });
+            db.projeGiderleri.forEach(pg => { if (pg.cariId && pg.cariyeIsle) belgeliCari.add(pg.cariId); });
+            db.kasaHareketleri.forEach(kh => {
+                if (!kh.kasaId || !inR(kh.tarih) || kh.virmanRef || kh.cariVirmanRef || kh.prsRefId || kh.vadeliSettleRef || kh.vadeliRefId || kh.vadeliIadeRef || kh.faturaRef || kh.taksitRef) return;
+                if (kh.odemeTuru === 'Cari Virman' || kh.odemeTuru === 'Hesap Kapatma' || kh.odemeTuru === 'Çek İadesi' || String(kh.id).startsWith('KH-IADE-')) return;
+                if (String(kh.aciklama || '').includes('Personel Ödemesi')) return;
+                if (kh.tip === 'GIRIS' && !kh.cariId) { carisizGelir += cariTutar(kh); return; }
+                if (kh.tip === 'CIKIS' && kh.cariId && !belgeliCari.has(kh.cariId)) { const c = db.cariler.find(x => x.id === kh.cariId); if (!c || c.tip !== 'Müşteri') belgesizOdeme += cariTutar(kh); }
+            });
             db.kasaHareketleri.forEach(kh => {
                 if (kh.tip !== 'CIKIS' || !kh.kasaId || kh.cariId || kh.virmanRef || kh.prsRefId || kh.vadeliSettleRef || kh.faturaRef || !inR(kh.tarih)) return;
                 if (String(kh.aciklama || '').includes('Personel Ödemesi')) return;
                 genelGider += cariTutar(kh);
             });
             db.projeGiderleri.forEach(pg => { if (pg.yon === 'GIDER' && !pg.kasaRefId && !pg.kasaId && !pg.stokRefId && !pg.faturaRef && !pg.devirKaydi && inR(pg.tarih)) projeGider += Number(pg.tutar) || 0; });
-            const gelir = r2(satisFatura - satisIade + fisSatis - fisIade + sozlesme);
+            carisizGelir = r2(carisizGelir); belgesizOdeme = r2(belgesizOdeme);
+            const gelir = r2(satisFatura - satisIade + fisSatis - fisIade + sozlesme + carisizGelir);
             smm = r2(smm);
             const brut = r2(gelir - smm);
-            const gider = r2(hizmetGider + taseron + personel + genelGider + projeGider);
+            const gider = r2(hizmetGider + taseron + personel + genelGider + projeGider + belgesizOdeme);
             const net = r2(brut - gider);
             const L = (a, b, cls = '') => `<tr class="${cls}"><td>${a}</td><td class="text-right">${fmtMoney(b)}</td></tr>`;
             const html = `
@@ -6362,11 +6475,11 @@
                     <div class="stat-box ${net >= 0 ? 'green' : 'red'}"><div class="stat-label">${net >= 0 ? 'DÖNEM KÂRI (TAHMİNİ)' : 'DÖNEM ZARARI (TAHMİNİ)'}</div><div class="stat-val">${fmtMoney(Math.abs(net))}</div></div>
                 </div>
                 <div class="table-wrap"><table class="win-table erp-main"><tbody>
-                    ${L('Satış Faturaları', satisFatura)}${satisIade ? L('(-) Satış İade Faturaları', -satisIade) : ''}${fisSatis ? L('Faturasız Stok Satış Fişleri', fisSatis) : ''}${fisIade ? L('(-) Faturasız Satış İadeleri', -fisIade) : ''}${sozlesme ? L('Cariye İşlenen Satış Sözleşmeleri', sozlesme) : ''}
+                    ${L('Satış Faturaları', satisFatura)}${satisIade ? L('(-) Satış İade Faturaları', -satisIade) : ''}${fisSatis ? L('Faturasız Stok Satış Fişleri', fisSatis) : ''}${fisIade ? L('(-) Faturasız Satış İadeleri', -fisIade) : ''}${sozlesme ? L('Cariye İşlenen Satış Sözleşmeleri', sozlesme) : ''}${carisizGelir ? L('Carisiz Kasa Girişleri (nakit satış / diğer gelir)', carisizGelir) : ''}
                     ${L('<strong>NET SATIŞLAR</strong>', gelir, 'grand')}
                     ${L('(-) Satılan Malın Maliyeti (ortalama maliyet)', -smm)}
                     ${L('<strong>BRÜT SATIŞ KÂRI</strong>', brut, 'grand')}
-                    ${hizmetGider ? L('(-) Alış Faturalarındaki Hizmet / Gider Kalemleri', -hizmetGider) : ''}${taseron ? L('(-) Taşeron Sözleşmeleri', -taseron) : ''}${personel ? L('(-) Personel Maaş Tahakkukları', -personel) : ''}${genelGider ? L('(-) Carisiz Kasa Giderleri (Genel Gider)', -genelGider) : ''}${projeGider ? L('(-) Kasasız Proje Gider Kayıtları', -projeGider) : ''}
+                    ${hizmetGider ? L('(-) Alış Faturalarındaki Hizmet / Gider Kalemleri', -hizmetGider) : ''}${taseron ? L('(-) Taşeron Sözleşmeleri', -taseron) : ''}${personel ? L('(-) Personel Maaş Tahakkukları', -personel) : ''}${genelGider ? L('(-) Carisiz Kasa Giderleri (Genel Gider)', -genelGider) : ''}${projeGider ? L('(-) Kasasız Proje Gider Kayıtları', -projeGider) : ''}${belgesizOdeme ? L('(-) Faturasız Usta / Taşeron Ödemeleri', -belgesizOdeme) : ''}
                     ${L('<strong>DÖNEM NET SONUCU</strong>', net, 'grand')}
                 </tbody></table></div>
                 <p style="font-size:10.5px; color:#64748b; margin-top:6px;">Tüm tutarlar KDV hariçtir. Bu bir yönetim raporudur; resmi gelir tablosu değildir. Amortisman, vergi ve kayıt dışı giderler dahil değildir.</p>`;
@@ -6504,7 +6617,7 @@
             return rows.filter(r => r.some(c => String(c).trim()));
         }
 
-        function _csvNum(v) { const s = String(v || '').trim().replace(/\s/g, ''); if (!s) return 0; const n = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s; return Number(n) || 0; }
+        function _csvNum(v) { if (typeof v === 'number') return isFinite(v) ? v : 0; let s = String(v || '').trim().replace(/\s/g, '').replace(/[₺$€]|TL$/gi, ''); if (!s) return 0; let n; if (s.includes(',')) n = s.replace(/\./g, '').replace(',', '.'); else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) n = s.replace(/\./g, ''); else n = s; return Number(n) || 0; }
 
         function downloadCsvSablon(tur) {
             const ornek = tur === 'cari' ? ['Örnek İnşaat Ltd. Şti.', 'Müşteri', 'Ali Veli', '0532 000 00 00', 'İpekyolu', '1234567890', 'Van', '30', '0', '0'] : ['Portland Çimento 50 Kg', '', 'Torba', '100', '165', '210', '20', '20'];
@@ -7946,7 +8059,7 @@
             syncStokFisStateFromDom();
             let idx = stokFisRows.findIndex(r => r.stokId === stk.id);
             if (idx >= 0) {
-                stokFisRows[idx].miktar = r2((Number(stokFisRows[idx].miktar) || 0) + 1);
+                stokFisRows[idx].miktar = r4((Number(stokFisRows[idx].miktar) || 0) + 1);
             } else {
                 const row = { stokId: stk.id, miktar: 1, fiyat: _sfFiyatFor(stk) };
                 idx = stokFisRows.findIndex(r => !r.stokId);
@@ -8129,6 +8242,7 @@
         }
 
         function editStokFisModal(belgeNo, tip, odakId) {
+            if (devirKilitliStokFis(belgeNo, tip)) return;
             const rows = db.stokHareketleri.filter(x => x.belgeNo === belgeNo && x.tip === tip);
             if (!rows.length) return showToast('Fiş bulunamadı (silinmiş olabilir).', true);
             if (rows.some(x => x.faturaId)) return showToast('ℹ️ Bu fiş bir faturaya bağlı. Faturalar ekranından faturayı düzenleyin.', true);
@@ -8219,6 +8333,7 @@
         }
 
         function deleteStokFisKalem(shId, reopen) {
+            if (devirKilitli(db.stokHareketleri.find(x => x.id === shId), 'stok kalemi')) return;
             const sh = db.stokHareketleri.find(x => x.id === shId);
             if (!sh) return;
             if (sh.faturaId) return showToast('ℹ️ Bu kalem bir faturaya bağlıdır. Faturalar ekranından düzenleyin.', true);
@@ -8242,6 +8357,7 @@
         }
 
         function deleteStokFis(belgeNo, tip) {
+            if (devirKilitliStokFis(belgeNo, tip)) return;
             const rows = db.stokHareketleri.filter(x => x.belgeNo === belgeNo && x.tip === tip);
             if (!rows.length) return;
             if (rows.some(x => x.faturaId)) return showToast('ℹ️ Bu fiş bir faturaya bağlı. Faturalar ekranından silin.', true);
@@ -8264,6 +8380,7 @@
         }
 
         function isProjeMalzemePg(pg) {
+            if (pg && pg.faturaRef && (pg.yon || 'GIDER') === 'GELIR') { const fi = (db.faturalar || []).find(x => x.id === pg.faturaRef); return Boolean(fi && fi.tip === 'ALIS_IADE' && (fi.kalemler || []).some(k => k.stokId)); }
             if (!pg || (pg.yon || 'GIDER') !== 'GIDER') return false;
             if (pg.stokRefId) return true;
             if (pg.faturaRef) {
@@ -8628,6 +8745,232 @@
             try { (db.stokHareketleri || []).forEach(x => { if (x && (x.aciklama === 'Stok Girişi' || x.aciklama === 'Stok Çıkışı')) x.aciklama = ''; }); } catch (e) {}
         }
 
+        function r4(v) { return Math.round((Number(v) || 0) * 10000) / 10000; }
+
+        function _idbKalicYaz(k, v) {
+            try { if (window.__ASY_IDB) window.__ASY_IDB.set(k, v); } catch (e) {}
+            try { if (window.__asyIdbPut) { window.__asyIdbPut(k, v); return true; } } catch (e) {}
+            try { ASY_LS.setItem(k, v); return true; } catch (e) { return false; }
+        }
+
+        function _idbKalicOku(k) {
+            try { if (window.__ASY_IDB && window.__ASY_IDB.has(k)) return window.__ASY_IDB.get(k); } catch (e) {}
+            try { return ASY_LS.getItem(k); } catch (e) { return null; }
+        }
+
+        function guvenlikYedegiListe() {
+            let lst = [];
+            try { lst = JSON.parse(_idbKalicOku(GUVENLIK_YEDEK_KEY + 'LISTE') || '[]') || []; } catch (e) { lst = []; }
+            return Array.isArray(lst) ? lst : [];
+        }
+
+        function guvenlikYedegiAl(neden) {
+            try {
+                try { saveDB({ silentLog: true }); } catch (e) {}
+                const reg = getCompanyRegistry();
+                const companies = reg.list.map(c => {
+                    let data = null;
+                    try { if (c.storageKey === STORAGE_KEY) data = JSON.parse(JSON.stringify(db)); else { const raw = storageGet(c.storageKey); if (raw) data = JSON.parse(raw); } } catch (e) {}
+                    return { meta: c, data };
+                }).filter(x => x.data);
+                const payload = { _multiCompanyBackup: true, _otomatikGuvenlik: true, neden: neden || '', appVersion: APP_VERSION, exportedAt: new Date().toISOString(), registry: reg, companies };
+                const id = Date.now();
+                const ok = _idbKalicYaz(GUVENLIK_YEDEK_KEY + id, JSON.stringify(payload));
+                if (!ok) return false;
+                let lst = guvenlikYedegiListe();
+                lst.unshift({ id, tarih: new Date().toLocaleString('tr-TR'), neden: neden || '', sirket: companies.length });
+                const fazla = lst.slice(3); lst = lst.slice(0, 3);
+                fazla.forEach(x => { try { if (window.__ASY_IDB) window.__ASY_IDB.delete(GUVENLIK_YEDEK_KEY + x.id); if (window.__asyIdbPut && window.__ASY_IDBQ) window.__asyIdbPut(GUVENLIK_YEDEK_KEY + x.id, window.__ASY_IDBQ.DEL); } catch (e) {} });
+                _idbKalicYaz(GUVENLIK_YEDEK_KEY + 'LISTE', JSON.stringify(lst));
+                return true;
+            } catch (e) { console.error('Güvenlik yedeği alınamadı', e); return false; }
+        }
+
+        function guvenlikYedegiIndir(id) {
+            if (!requireAdmin()) return;
+            const raw = _idbKalicOku(GUVENLIK_YEDEK_KEY + id);
+            if (!raw) return showToast('Bu otomatik yedek bulunamadı.', true);
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+            a.download = `AS_YAPI_OTOMATIK_GUVENLIK_YEDEGI_${id}.json`;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        }
+
+        function guvenlikYedekPaneliHtml() {
+            const lst = guvenlikYedegiListe();
+            const ps = window.__asyKaliciDepo;
+            const psTxt = ps === true ? '✅ Kalıcı depolama izni verildi: tarayıcı/cihaz yer açmak için verilerinizi kendiliğinden silmez.' : ps === false ? '⚠️ Kalıcı depolama izni verilmedi: cihaz yer açmak isterse tarayıcı verileri silebilir. Düzenli yedek almanızı öneririz.' : 'ℹ️ Kalıcı depolama durumu bu cihazda öğrenilemedi.';
+            return `<div class="panel-box" style="margin-top:10px;">
+                <div class="panel-title"><span>🛡️ OTOMATİK GÜVENLİK YEDEKLERİ VE DEPOLAMA DURUMU</span></div>
+                <p style="font-size:12px; margin-bottom:6px;">${psTxt}</p>
+                <p style="font-size:11.5px; color:#475569; margin-bottom:6px;">Yedekten geri yükleme ve şirket silme işlemlerinden hemen önce bu cihazda otomatik tam yedek alınır (son 3 tanesi saklanır).</p>
+                ${lst.length ? `<table class="win-table"><thead><tr><th>Tarih</th><th>Neden</th><th>Şirket</th><th></th></tr></thead><tbody>${lst.map(x => `<tr><td>${escHtml(x.tarih)}</td><td>${escHtml(x.neden)}</td><td>${x.sirket}</td><td><button type="button" class="win-btn win-btn-sm" onclick="guvenlikYedegiIndir(${Number(x.id)})">⬇️ İndir</button></td></tr>`).join('')}</tbody></table>` : '<p style="font-size:11.5px; color:#64748b;">Henüz otomatik güvenlik yedeği yok.</p>'}
+                ${window.__asyBozukVeri ? `<p style="font-size:12px; color:#b91c1c; margin-top:6px;">⚠️ Açılışta okunamayan bir veri bulundu ve silinmeden ayrı saklandı (${escHtml(window.__asyBozukVeri)}). Lütfen destek alın.</p>` : ''}
+            </div>`;
+        }
+
+        function _masterKilit() { try { return JSON.parse(ASY_LS.getItem(MASTER_LOCK_KEY) || '{}') || {}; } catch (e) { return {}; } }
+
+        function _masterKilitYaz(o) { try { ASY_LS.setItem(MASTER_LOCK_KEY, JSON.stringify(o || {})); } catch (e) {} }
+
+        function zorunluYetkiSifresi() {
+            if (!currentUser || currentUser.rol !== 'Yönetici' || getMasterRecord()) return;
+            const em = document.getElementById('editModal');
+            if (em && em.style.display === 'flex') { setTimeout(zorunluYetkiSifresi, 1500); return; }
+            openEditModal('🔐 Yetki Şifresi Belirleyin',
+                `<p style="line-height:1.6; margin-bottom:8px;">Şirket ekleme / silme, cihaz sıfırlama ve buluttan şirket getirme işlemleri <strong>yetki şifresi</strong> ile korunur. Bu cihazda henüz yetki şifresi belirlenmemiş. Lütfen en az 6 karakterlik bir şifre belirleyin.</p>
+                <div class="form-grid">
+                    <div class="form-group"><label>Yeni Yetki Şifresi</label><input type="password" id="zyNew1" class="win-input" autocomplete="new-password"></div>
+                    <div class="form-group"><label>Yeni Yetki Şifresi (Tekrar)</label><input type="password" id="zyNew2" class="win-input" autocomplete="new-password"></div>
+                </div>`,
+                async function () {
+                    const a = document.getElementById('zyNew1').value, b = document.getElementById('zyNew2').value;
+                    if (!a || a.length < 6 || a === '1234' || a === '123456') return showToast('⚠️ Yetki şifresi en az 6 karakter olmalı ve basit olmamalıdır!', true);
+                    if (a !== b) return showToast('⚠️ İki şifre aynı değil!', true);
+                    const rec = await makePasswordRecord(a);
+                    setMasterRecord(rec);
+                    if (db && db.sirket) db.sirket.masterPass = rec;
+                    addAuditLog('Yetki Şifresi Belirlendi', 'İlk kurulumda yönetici tarafından belirlendi.');
+                    saveDB({ silentLog: true });
+                    try { pushGlobalMetaToCloud(null, true); } catch (e) {}
+                    closeEditModal();
+                    showToast('✅ Yetki şifresi belirlendi.');
+                });
+        }
+
+        function devirKilitli(rec, kayitAdi) {
+            if (rec && rec.cariDevredildi) {
+                showToast(`🔒 Bu ${kayitAdi || 'kayıt'} dönem devri / hesap kapatma ile cari açılış bakiyesine aktarılmış. Değiştirilirse cari bakiyesi bozulacağı için düzenleme ve silme kapalıdır.`, true);
+                return true;
+            }
+            return false;
+        }
+
+        function devirKilitliStokFis(belgeNo, tip) {
+            return devirKilitli(db.stokHareketleri.find(x => x.belgeNo === belgeNo && x.tip === tip && x.cariDevredildi), 'fiş');
+        }
+
+        function devirKilitliPg(pg) {
+            if (!pg) return false;
+            if (devirKilitli(pg, 'proje kaydı')) return true;
+            if (pg.kasaRefId) return devirKilitli(db.kasaHareketleri.find(x => x.id === pg.kasaRefId), 'proje kaydının kasa hareketi');
+            return false;
+        }
+
+        function ayGunSayisi(ayStr) {
+            const m = String(ayStr || '').match(/^(\d{4})-(\d{2})/);
+            if (!m) return 30;
+            return new Date(Number(m[1]), Number(m[2]), 0).getDate();
+        }
+
+        function ayinSonGunu(ayStr) {
+            const m = String(ayStr || '').match(/^(\d{4})-(\d{2})/);
+            if (!m) return todayStr();
+            return `${m[1]}-${m[2]}-${String(ayGunSayisi(ayStr)).padStart(2, '0')}`;
+        }
+
+        function bankDekontHtml(dk) {
+            const renk = '#1e3a8a';
+            return `<div class="bank-dekont" data-dk="${escHtml(JSON.stringify(dk))}" style="font-family:'Segoe UI',Arial,sans-serif;">
+                <div style="background:${renk}; color:#fff; padding:10px 14px; display:flex; justify-content:space-between; align-items:center;"><span style="font-size:17px; font-weight:800;">${escHtml(dk.baslik)}</span><span style="font-size:11.5px; text-align:right;">Dekont No: ${escHtml(dk.no)}<br>İşlem Tarihi: ${escHtml(dk.tarih)}</span></div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:12px 0;">${[[dk.solBaslik, dk.sol], [dk.sagBaslik, dk.sag]].map(([b, l]) => `<div style="border:1px solid #cbd5e1; background:#f8fafc;"><div style="background:#e2e8f0; padding:4px 10px; font-size:11px; font-weight:700; color:#334155;">${escHtml(b)}</div><div style="padding:8px 10px; font-size:12px; line-height:1.6;">${(l || []).map((t, i) => i === 0 ? `<strong style="font-size:13px;">${escHtml(t)}</strong>` : `<span style="color:#475569;">${escHtml(t)}</span>`).join('<br>')}</div></div>`).join('')}</div>
+                <div style="font-size:11px; font-weight:700; color:#334155; margin-bottom:4px;">İŞLEM BİLGİLERİ</div>
+                <div style="border:1px solid #e2e8f0;">${(dk.detay || []).map(([k, v], i) => `<div style="display:grid; grid-template-columns:170px 1fr; padding:5px 10px; font-size:12px; background:${i % 2 ? '#fff' : '#f8fafc'};"><span style="color:#64748b;">${escHtml(k)}</span><strong>${escHtml(v)}</strong></div>`).join('')}</div>
+                <div style="border:2px solid ${renk}; background:#eff6ff; margin-top:12px; padding:10px 14px;"><div style="display:grid; grid-template-columns:1fr auto; align-items:center;"><strong style="font-size:12px; color:#334155;">${escHtml(dk.tutarEtiket || (dk.giris ? 'TAHSİL EDİLEN TUTAR' : 'ÖDENEN TUTAR'))}</strong><strong style="font-size:22px; color:${renk};">${escHtml(dk.tutar)}</strong></div><div style="font-size:11.5px; color:#475569; margin-top:4px;">Yalnız: ${escHtml(dk.yaziyla)}</div></div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; text-align:center; margin-top:40px; font-size:12px;"><div><div style="border-top:1px solid #94a3b8; width:70%; margin:0 auto; padding-top:4px;"><strong>Düzenleyen / Yetkili</strong><br><span style="color:#64748b;">${escHtml(dk.kullanici)}</span></div></div><div><div style="border-top:1px solid #94a3b8; width:70%; margin:0 auto; padding-top:4px;"><strong>${escHtml(dk.imza2 || (dk.giris ? 'Ödeyen (İmza)' : 'Teslim Alan (İmza)'))}</strong></div></div></div>
+            </div>`;
+        }
+
+        function projeDekontYazdir(pgId) {
+            const pg = db.projeGiderleri.find(x => x.id === pgId);
+            if (!pg) return showToast('Proje kaydı bulunamadı!', true);
+            if (pg.kasaRefId && db.kasaHareketleri.some(k => k.id === pg.kasaRefId)) return printHareketDekont('KASA', pg.kasaRefId);
+            const p = db.projeler.find(x => x.id === pg.projeId);
+            const c = db.cariler.find(x => x.id === pg.cariId);
+            const gelir = (pg.yon || 'GIDER') === 'GELIR';
+            const sirketAd = db.sirket.unvan || db.sirket.kisaAd || 'AS YAPI';
+            const firma = [sirketAd, 'Proje / Şantiye: ' + (p ? p.ad : (pg.projeId || '-'))];
+            const cariSat = c ? [c.unvan, 'Cari Kod: ' + c.id, c.telefon ? 'Tel: ' + c.telefon : ''].filter(Boolean) : ['Belirtilmedi / Genel'];
+            const dk = {
+                giris: gelir, baslik: gelir ? 'PROJE GELİR DEKONTU' : 'PROJE GİDER DEKONTU', no: pg.belgeNo || pg.id, tarih: fmtDateTR(pg.tarih),
+                solBaslik: gelir ? 'CARİ / MÜŞTERİ' : 'PROJE / ŞANTİYE', sol: gelir ? cariSat : firma,
+                sagBaslik: gelir ? 'PROJE / ŞANTİYE' : 'CARİ / TAŞERON', sag: gelir ? firma : cariSat,
+                detay: [['İşlem Türü', pg.kategori || (gelir ? 'Proje Geliri' : 'Proje Gideri')], ['Proje / Şantiye', p ? `${p.kod} - ${p.ad}` : '-'], ['Açıklama', pg.aciklama || '-'], ['Kasa', pg.kasaId ? ((db.kasalar.find(k => k.id === pg.kasaId) || {}).ad || pg.kasaId) : 'Kasa hareketi yok (cari hesaba işlendi)']],
+                tutarEtiket: gelir ? 'GELİR TUTARI' : 'GİDER TUTARI',
+                tutar: fmtMoney(pg.tutar), yaziyla: tutarYaziyla(Number(pg.tutar) || 0), bakiye: '', kullanici: kullaniciAdSoyad(pg.kullanici),
+                imza2: gelir ? 'Müşteri (İmza)' : 'Teslim Alan (İmza)'
+            };
+            triggerPrintHtml(`${dk.baslik} (${dk.no})`, bankDekontHtml(dk));
+        }
+
+        function personelDekontYazdir(phId) {
+            const ph = db.personelHareketleri.find(x => x.id === phId);
+            if (!ph) return showToast('Personel hareketi bulunamadı!', true);
+            const p = db.personeller.find(x => x.id === ph.personelId);
+            const kh = db.kasaHareketleri.find(k => (ph.kasaRefId && k.id === ph.kasaRefId) || k.prsRefId === ph.id);
+            const kasaId = (kh && kh.kasaId) || ph.kasaId || '';
+            const kasa = db.kasalar.find(k => k.id === kasaId);
+            const tahakkuk = ph.tip === 'TAHAKKUK';
+            const baslik = tahakkuk ? 'PERSONEL HAK EDİŞ (TAHAKKUK) DEKONTU' : ph.tip === 'AVANS' ? 'PERSONEL AVANS DEKONTU' : 'PERSONEL ÖDEME DEKONTU';
+            const sirketAd = db.sirket.unvan || db.sirket.kisaAd || 'AS YAPI';
+            const dk = {
+                giris: false, baslik, no: (kh && kh.belgeNo) || ph.belgeNo || ph.id, tarih: fmtDateTR(ph.tarih),
+                solBaslik: tahakkuk ? 'İŞVEREN' : 'ÖDEYEN', sol: [sirketAd, tahakkuk ? (ph.donem ? 'Dönem: ' + ph.donem : '') : ('Ödeme Yapılan Kasa / Banka: ' + (kasa ? kasa.ad : (kasaId || '-')))].filter(Boolean),
+                sagBaslik: 'PERSONEL', sag: p ? [p.adSoyad, p.gorev ? 'Görev: ' + p.gorev : '', 'Personel Kodu: ' + p.id].filter(Boolean) : [ph.personelId || '-'],
+                detay: [['İşlem Türü', tahakkuk ? 'Maaş / Hak Ediş Tahakkuku' : ph.tip === 'AVANS' ? 'Avans Ödemesi' : 'Maaş Ödemesi'], ...(ph.gun ? [['Çalışılan Gün', String(ph.gun)]] : []), ['Açıklama', ph.aciklama || '-']],
+                tutarEtiket: tahakkuk ? 'HAK EDİŞ TUTARI' : 'ÖDENEN TUTAR',
+                tutar: fmtMoney(ph.tutar), yaziyla: tutarYaziyla(Number(ph.tutar) || 0), bakiye: '', kullanici: kullaniciAdSoyad(ph.kullanici),
+                imza2: 'Personel (İmza)'
+            };
+            triggerPrintHtml(`${baslik} (${dk.no})`, bankDekontHtml(dk));
+        }
+
+        function iadeKasaFarkUygula(kh, fark, sh) {
+            if (!kh || !fark) return;
+            const yeni = r2((Number(kh.tutar) || 0) + fark);
+            if (yeni <= 0) db.kasaHareketleri = db.kasaHareketleri.filter(x => x.id !== kh.id);
+            else kh.tutar = yeni;
+            if (sh) { kh.tarih = sh.tarih; kh.cariId = sh.cariId || ''; }
+        }
+
+        function projeCiftSayimRiski(projeId, cariId, tip) {
+            if (!projeId || !cariId) return null;
+            const yon = tip === 'CIKIS' ? 'GIDER' : 'GELIR';
+            const lst = db.projeGiderleri.filter(pg => pg.projeId === projeId && pg.cariId === cariId && (pg.faturaRef || pg.stokRefId) && (pg.yon || 'GIDER') === yon);
+            if (!lst.length) return null;
+            return { adet: lst.length, toplam: r2(lst.reduce((a, x) => a + (Number(x.tutar) || 0), 0)) };
+        }
+
+        function projeCiftSayimSor(tip, risk) {
+            const p = db.projeler.find(x => x.id === document.getElementById('khProjeId')?.value);
+            openEditModal('⚠️ Proje Çift Sayım Uyarısı',
+                `<p style="line-height:1.6;">Bu cariye ait <strong>${escHtml(p ? p.ad : 'bu proje')}</strong> projesinde zaten <strong>${risk.adet}</strong> fatura / malzeme ${tip === 'CIKIS' ? 'gideri' : 'geliri'} kayıtlı (toplam <strong>${fmtMoney(risk.toplam)}</strong>).</p>
+                <p style="line-height:1.6; margin-top:6px;">Bu ${tip === 'CIKIS' ? 'ödeme' : 'tahsilat'} o faturanın / malzemenin karşılığıysa, projeye ayrıca yazılırsa aynı tutar <strong>iki kez</strong> sayılır.</p>
+                <div style="margin-top:10px; display:flex; flex-direction:column; gap:6px;">
+                    <label style="display:flex; gap:8px; align-items:center;"><input type="radio" name="ciftKarar" value="yazma" checked> <span><strong>Projeye ayrıca yazma (önerilen)</strong> — yalnızca kasaya ve cariye işlenir</span></label>
+                    <label style="display:flex; gap:8px; align-items:center;"><input type="radio" name="ciftKarar" value="yaz"> <span>Yine de projeye ${tip === 'CIKIS' ? 'gider' : 'gelir'} olarak yaz</span></label>
+                </div>`,
+                function () {
+                    window.__khCiftKarar = (document.querySelector('input[name="ciftKarar"]:checked') || {}).value || 'yazma';
+                    closeEditModal();
+                    saveKasaHareket(tip);
+                });
+            const b = document.getElementById('editModalSaveBtn'); if (b) b.textContent = '💾 Kaydet';
+        }
+
+        function _cihazdaGercekVeriYok() {
+            try {
+                const reg = getCompanyRegistry();
+                return (reg.list || []).every(c => {
+                    let d = null;
+                    try { d = c.storageKey === STORAGE_KEY ? db : JSON.parse(storageGet(c.storageKey) || 'null'); } catch (e) { return false; }
+                    if (!d) return true;
+                    return Boolean(d._awaitingCloud) || (typeof isPureDemoDb === 'function' && isPureDemoDb(d));
+                });
+            } catch (e) { return false; }
+        }
+
         // ============================================================
         // 3. KULLANICI GİRİŞİ, YETKİLENDİRME VE SİSTEMDEN ÇIKIŞ
         // ============================================================
@@ -8773,7 +9116,7 @@
             const masterPass = document.getElementById('loginNewCmpMasterPass')?.value || '';
             if (!(await verifyMasterPass(masterPass))) return showToast('⛔ Şirket oluşturma yetki şifresi hatalı!', true);
             if (!kisaAd) return showToast('Lütfen yeni şirket için kısa ad giriniz!', true);
-            if (adminPass.length < 4) return showToast('Yönetici şifresi en az 4 karakter olmalıdır!', true);
+            if (adminPass.length < 6) return showToast('Yönetici şifresi en az 6 karakter olmalıdır!', true);
             await createCompanyCore(kisaAd, unvan, yil, adminPass);
             toggleLoginMode('main');
         }
@@ -8781,6 +9124,7 @@
 
 
         function deleteCompanyById(cmpId) {
+            try { guvenlikYedegiAl('Şirket silme öncesi'); } catch (e) {}
             const reg = getCompanyRegistry();
             if (reg.list.length <= 1) { showToast('⚠️ Sistemde en az 1 şirket kalmalıdır!', true); return false; }
             const target = reg.list.find(c => c.id === cmpId);
@@ -9005,8 +9349,9 @@
             addAuditLog('Sisteme Giriş', `${usr.adSoyad} (${usr.username}) giriş yaptı.`);
             if (!isAuditorReadOnly()) saveDB({ silentLog: true });
             showToast(`✅ Hoş geldiniz, ${usr.adSoyad}`);
+            setTimeout(() => { try { if (currentUser === usr && usr.rol === 'Yönetici' && !getMasterRecord()) zorunluYetkiSifresi(); } catch (e) {} }, 2500);
             setTimeout(() => { const em = document.getElementById('editModal'); if (currentUser === usr && (!em || em.style.display !== 'flex')) restoreFormDraft(); }, 1200);
-            if (pw === '1234' || String(pw).length < 4 || usr.sifreDegistirmeli) {
+            if (pw === '1234' || String(pw).length < 6 || usr.sifreDegistirmeli) {
                 forcePasswordChange(usr);
             } else if (!usr.kurtarmaHash && !isAuditorReadOnly()) {
                 setTimeout(() => createRecoveryCode(usr, true), 400);
@@ -10140,6 +10485,19 @@
                     alacak: kh.tip === 'GIRIS' ? amt : 0
                 });
             });
+            (db.projeGiderleri || []).forEach(pg => {
+                if (!pg.cariyeIsle || pg.cariId !== cariId || pg.kasaRefId || pg.stokRefId || pg.faturaRef || pg.cariDevredildi) return;
+                const gider = (pg.yon || 'GIDER') === 'GIDER';
+                const tut = r2(pg.tutar);
+                list.push({
+                    source: 'PROJE', refId: pg.id, tarih: pg.tarih, belgeNo: pg.belgeNo || 'PROJE',
+                    kasaId: '', projeId: pg.projeId || '', kullanici: pg.kullanici || '',
+                    tur: gider ? 'Proje Gideri (Kasasız)' : 'Proje Geliri (Kasasız)',
+                    aciklama: [pg.kategori, pg.aciklama && pg.aciklama !== pg.kategori ? pg.aciklama : ''].filter(Boolean).join(' - '),
+                    borc: gider ? 0 : tut,
+                    alacak: gider ? tut : 0
+                });
+            });
             db.stokHareketleri.forEach(sh => {
                 if (sh.cariId !== cariId || sh.faturaId || sh.cariDevredildi) return;
                 const stk = db.stoklar.find(s => s.id === sh.stokId);
@@ -10691,7 +11049,7 @@
             let kur = 0, tutarTL;
             if (doviz !== 'TL') {
                 kur = Number(document.getElementById('khKur')?.value) || 0;
-                if ((cariId || projeId) && kur <= 0) return showToast(`⚠️ ${doviz} kasası ile cari/proje işlemi için TL kuru giriniz!`, true);
+                if (kur <= 0) return showToast(`⚠️ ${doviz} kasasındaki her işlem için TL kuru giriniz!`, true);
                 if (kur > 0) {
                     tutarTL = r2(tutar * kur);
                     if (!db.kurlar) db.kurlar = {};
@@ -10699,7 +11057,14 @@
                 }
             }
 
-            const rec = { id: khId, tarih, kasaId: isCek ? '' : kasaId, tip, odemeTuru, cariId, projeId, belgeNo, aciklama, tutar, kullanici: currentUser.username };
+            let projeyeYaz = Boolean(projeId);
+            if (projeId && cariId) {
+                const karar = window.__khCiftKarar; window.__khCiftKarar = undefined;
+                if (!karar) { const risk = projeCiftSayimRiski(projeId, cariId, tip); if (risk) return projeCiftSayimSor(tip, risk); }
+                else if (karar === 'yazma') projeyeYaz = false;
+            }
+            const rec = { id: khId, tarih, kasaId: isCek ? '' : kasaId, tip, odemeTuru, cariId, projeId: projeyeYaz ? projeId : '', belgeNo, aciklama, tutar, kullanici: currentUser.username };
+            if (projeId && !projeyeYaz) rec.projeNotu = projeId;
             if (kur > 0) { rec.kur = kur; rec.tutarTL = tutarTL; }
 
             if (isCek) {
@@ -10717,7 +11082,7 @@
             }
             db.kasaHareketleri.push(rec);
 
-            if (projeId) {
+            if (projeyeYaz) {
                 db.projeGiderleri.push({
                     id: uid('PG-'), kasaRefId: khId, tarih, projeId, yon: tip === 'CIKIS' ? 'GIDER' : 'GELIR',
                     kategori: tip === 'CIKIS' ? 'Kasa Ödemesi / Malzeme' : 'Müşteri Hakediş / Tahsilat Geliri',
@@ -10769,6 +11134,7 @@
         }
 
         function editKasaHareketModal(khId) {
+            if (devirKilitli(db.kasaHareketleri.find(x => x.id === khId), 'kasa hareketi')) return;
             const kh = db.kasaHareketleri.find(x => x.id === khId);
             if (!kh) return;
             if (kh.faturaRef) return showToast('ℹ️ Bu ödeme bir faturaya bağlıdır. Faturalar ekranından düzenleyin.', true);
@@ -10819,6 +11185,7 @@
         }
 
         function deleteKasaHareket(khId) {
+            if (devirKilitli(db.kasaHareketleri.find(x => x.id === khId), 'kasa hareketi')) return;
             const kh = db.kasaHareketleri.find(x => x.id === khId);
             if (!kh) return;
             if (kh.faturaRef) return showToast('ℹ️ Bu ödeme bir faturaya bağlıdır. Faturalar ekranından düzenleyin.', true);
@@ -11713,7 +12080,7 @@
             const validItems = [];
             for (let i = 0; i < stokFisRows.length; i++) {
                 const stokId = document.getElementById('sfStokId_' + i)?.value || stokFisRows[i].stokId;
-                const miktar = r2(document.getElementById('sfMiktar_' + i)?.value);
+                const miktar = r4(document.getElementById('sfMiktar_' + i)?.value);
                 const birimFiyat = Number(document.getElementById('sfFiyat_' + i)?.value) || 0;
                 if (!stokId) continue;
                 if (miktar <= 0) return showToast(`❌ ${i + 1}. satırdaki ürün miktarı 0'dan büyük olmalıdır!`, true);
@@ -11746,8 +12113,8 @@
             let genelTutar = 0;
             validItems.forEach((item) => {
                 const shId = uid('SH-');
-                if (tip === 'GIRIS') item.stk.miktar = r2((Number(item.stk.miktar) || 0) + item.miktar);
-                else item.stk.miktar = r2((Number(item.stk.miktar) || 0) - item.miktar);
+                if (tip === 'GIRIS') item.stk.miktar = r4((Number(item.stk.miktar) || 0) + item.miktar);
+                else item.stk.miktar = r4((Number(item.stk.miktar) || 0) - item.miktar);
                 const tutar = r2(item.miktar * item.birimFiyat);
                 genelTutar += tutar;
                 const rec = { id: shId, fisId, tarih, tip, stokId: item.stokId, cariId, projeId, belgeNo, miktar: item.miktar, birimFiyat: item.birimFiyat, aciklama, kullanici: currentUser.username };
@@ -11804,6 +12171,7 @@
         }
 
         function transferHareketCariModal(kaynakTip, refId) {
+            if (devirKilitli((kaynakTip === 'KASA' ? db.kasaHareketleri : db.stokHareketleri).find(x => x.id === refId), 'kayıt')) return;
             const isKasa = kaynakTip === 'KASA';
             const rec = isKasa ? db.kasaHareketleri.find(x => x.id === refId) : db.stokHareketleri.find(x => x.id === refId);
             if (!rec) return;
@@ -12218,13 +12586,16 @@
                     belgeNo: nextBelgeNo(yon === 'GELIR' ? 'PRG' : 'PRM'), aciklama: `[${kategori}] ${aciklama}`, tutar, kullanici: currentUser.username
                 });
             }
-            db.projeGiderleri.push({ id: pgId, kasaRefId: khId, tarih, projeId, yon, kategori, cariId, kasaId, tutar, aciklama, kullanici: currentUser.username });
+            const _pgRec = { id: pgId, kasaRefId: khId, tarih, projeId, yon, kategori, cariId, kasaId, tutar, aciklama, kullanici: currentUser.username };
+            if (cariId && !kasaId) _pgRec.cariyeIsle = true;
+            db.projeGiderleri.push(_pgRec);
             saveDB();
             showToast(yon === 'GELIR' ? '✅ Proje geliri kaydedildi.' : '✅ Proje gideri kaydedildi.');
             openModule('proje', 'ozet');
         }
 
         function deleteProjeGider(pgId) {
+            if (devirKilitliPg(db.projeGiderleri.find(x => x.id === pgId))) return;
             const pg = db.projeGiderleri.find(x => x.id === pgId);
             if (!pg) return;
             if (!canModifyRecord(pg, pg.kasaId)) {
@@ -12979,6 +13350,8 @@
             }
             const isGiris = v.tur.includes('Alınan');
             const c = db.cariler.find(x => x.id === v.cariId);
+            const _iadeKayit = db.kasaHareketleri.find(x => x.vadeliIadeRef === v.id);
+            if (_iadeKayit) { v.kaldirilanIade = { ..._iadeKayit }; v.oncekiDurum = v.durum; db.kasaHareketleri = db.kasaHareketleri.filter(x => x.vadeliIadeRef !== v.id); }
             const khId = uid('KH-');
             db.kasaHareketleri.push({
                 id: khId, tarih: todayStr(), kasaId, tip: isGiris ? 'GIRIS' : 'CIKIS', odemeTuru: 'Çek',
@@ -13048,7 +13421,7 @@
                     }).join('');
 
                     const netGun = tam + (yarim * 0.5) + izin;
-                    const gunlukUcret = p.ucretTipi === 'Günlük Yevmiye' ? Number(p.ucret) : (Number(p.ucret) / 30);
+                    const gunlukUcret = p.ucretTipi === 'Günlük Yevmiye' ? Number(p.ucret) : (Number(p.ucret) / ayGunSayisi(puantajAyStr));
                     const hakEdis = Math.round(netGun * gunlukUcret * 100) / 100;
 
                     return `
@@ -13296,7 +13669,7 @@
                     'Aynı Dönem Tahakkuk Güncelleme Onayı',
                     `${p?.adSoyad} için ${puantajAyStr} dönemine ait mevcut bir tahakkuk (${eskiGun} - ${fmtMoney(existing.tutar)}) zaten bulunuyor. Çift kayıt oluşmaması için mevcut tahakkuk ${netGun} gün (${fmtMoney(tutar)}) olarak güncellensin mi?`,
                     function() {
-                        existing.tarih = todayStr();
+                        existing.tarih = ayinSonGunu(puantajAyStr);
                         existing.tutar = tutar;
                         existing.gun = netGun;
                         existing.donem = puantajAyStr;
@@ -13312,7 +13685,7 @@
 
             db.personelHareketleri.push({
                 id: 'PH-' + Date.now(),
-                tarih: todayStr(),
+                tarih: ayinSonGunu(puantajAyStr),
                 personelId: prsId,
                 tip: 'TAHAKKUK',
                 kasaId: '',
@@ -13331,7 +13704,7 @@
             if (!ph) return;
             const hasAccess = canModifyRecord(ph);
             const p = db.personeller.find(x => x.id === ph.personelId);
-            const gunlukBirim = p ? (p.ucretTipi === 'Günlük Yevmiye' ? Number(p.ucret) : (Number(p.ucret) / 30)) : 0;
+            const gunlukBirim = p ? (p.ucretTipi === 'Günlük Yevmiye' ? Number(p.ucret) : (Number(p.ucret) / ayGunSayisi(ph.donem || String(ph.tarih || '').slice(0, 7)))) : 0;
 
             openEditModal(
                 (hasAccess ? '✏️ Personel Hak Ediş / Tahakkuk Düzenle (' : '🛡️ Yönetici Onaylı Tahakkuk Düzenleme Talebi (') + (p ? p.adSoyad : ph.personelId) + ')',
@@ -13850,6 +14223,7 @@ function editPersonelModal(prsId) {
                             <input type="file" id="backupFileInput" accept=".json" style="display:none;" onchange="handleBackupFileSelect(event)">
                         </div>
                     </div>
+                    ${guvenlikYedekPaneliHtml()}
                 `;
             }
 
@@ -14066,7 +14440,7 @@ function editPersonelModal(prsId) {
             if (!requireAdmin('⛔ Sadece Sistem Yöneticisi yetki şifresini değiştirebilir!')) return;
             const oldP = document.getElementById('setMasterOldPass')?.value || '';
             const newP = document.getElementById('setMasterNewPass')?.value || '';
-            if (!(await verifyMasterPass(oldP))) {
+            if (getMasterRecord() && !(await verifyMasterPass(oldP))) {
                 return showToast('❌ Mevcut yetki şifresini hatalı girdiniz!', true);
             }
             if (!newP || newP.length < 6 || newP === '1234') {
@@ -14170,7 +14544,7 @@ function editPersonelModal(prsId) {
             const yil = document.getElementById('newCmpYil').value.trim() || String(new Date().getFullYear());
             const adminPass = document.getElementById('newCmpPass').value;
             if (!kisaAd) return showToast('Lütfen yeni şirket için kısa ad giriniz!', true);
-            if (adminPass.length < 4 || adminPass === '1234') return showToast('Yeni şirketin yönetici şifresi en az 4 karakter olmalı ve 1234 olmamalıdır!', true);
+            if (adminPass.length < 6 || adminPass === '123456') return showToast('Yeni şirketin yönetici şifresi en az 6 karakter olmalı ve basit olmamalıdır!', true);
             createCompanyCore(kisaAd, unvan, yil, adminPass);
         }
 
@@ -14196,7 +14570,7 @@ function editPersonelModal(prsId) {
 
             if (!username || !adSoyad || !sifre) return showToast('Lütfen kullanıcı adı, ad soyad ve şifre giriniz!', true);
             if (!/^[a-zA-Z0-9._-]{2,30}$/.test(username)) return showToast('Kullanıcı adı yalnızca harf, rakam, nokta, tire içerebilir (2-30 karakter).', true);
-            if (sifre.length < 4 || sifre === '1234') return showToast('Şifre en az 4 karakter olmalı ve 1234 olmamalıdır!', true);
+            if (sifre.length < 6 || sifre === '123456') return showToast('Şifre en az 6 karakter olmalı ve basit olmamalıdır!', true);
             if (db.kullanicilar.some(u => u.username === username)) return showToast('Bu kullanıcı adı zaten mevcut!', true);
 
             const isAdm = rol === 'Yönetici';
@@ -14261,7 +14635,7 @@ function editPersonelModal(prsId) {
                 </div>`,
                 async function() {
                     const newPass = document.getElementById('edUsrPass').value;
-                    if (newPass && (newPass.length < 4 || newPass === '1234')) return showToast('Şifre en az 4 karakter olmalı ve 1234 olmamalıdır!', true);
+                    if (newPass && (newPass.length < 6 || newPass === '123456')) return showToast('Şifre en az 6 karakter olmalı ve basit olmamalıdır!', true);
                     if (u.username !== 'admin') {
                         const newRol = document.getElementById('edUsrRol').value;
                         if (u.rol === 'Yönetici' && newRol !== 'Yönetici' && db.kullanicilar.filter(x => x.rol === 'Yönetici').length <= 1) {
@@ -14335,6 +14709,7 @@ function editPersonelModal(prsId) {
                     });
                     db.teklifler.forEach(t => { if (t.onayDurumu === 'Sözleşme Cariye İşlendi') t.cariDevredildi = true; });
                     (db.faturalar || []).forEach(f => { f.cariDevredildi = true; f.donemKapandi = true; });
+                    (db.projeGiderleri || []).forEach(pg => { if (pg.cariyeIsle) pg.cariDevredildi = true; });
                     const aktifProjeler = new Set(db.projeler.filter(p => p.durum !== 'Tamamlandı').map(p => p.id));
                     db.projeGiderleri = db.projeGiderleri.filter(pg => aktifProjeler.has(pg.projeId)).map(pg => ({ ...pg, devirKaydi: true }));
                     db.kasaHareketleri = [];
@@ -14991,7 +15366,7 @@ function editPersonelModal(prsId) {
                     // tutar kutusu
                     ctx.fillStyle = '#eff6ff'; ctx.strokeStyle = acc; ctx.lineWidth = 2;
                     ctx.fillRect(X, y, Wd, 78); ctx.strokeRect(X, y, Wd, 78);
-                    ctx.fillStyle = '#334155'; ctx.font = F(1, 14); ctx.textAlign = 'left'; ctx.fillText(d.giris ? 'TAHSİL EDİLEN TUTAR' : 'ÖDENEN TUTAR', X + 16, y + 30);
+                    ctx.fillStyle = '#334155'; ctx.font = F(1, 14); ctx.textAlign = 'left'; ctx.fillText(d.tutarEtiket || (d.giris ? 'TAHSİL EDİLEN TUTAR' : 'ÖDENEN TUTAR'), X + 16, y + 30);
                     ctx.fillStyle = acc; ctx.font = F(1, 28); ctx.textAlign = 'right'; ctx.fillText(d.tutar, X + Wd - 16, y + 38);
                     ctx.fillStyle = '#475569'; ctx.font = F(0, 13); ctx.textAlign = 'left'; ctx.fillText('Yalnız: ' + d.yaziyla, X + 16, y + 62, Wd - 32);
                     y += 92;
@@ -14999,7 +15374,7 @@ function editPersonelModal(prsId) {
                     // imzalar
                     y += 34;
                     ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1;
-                    [['Düzenleyen / Yetkili', d.kullanici], [d.giris ? 'Ödeyen (İmza)' : 'Teslim Alan (İmza)', '']].forEach(([t, alt], k) => {
+                    [['Düzenleyen / Yetkili', d.kullanici], [d.imza2 || (d.giris ? 'Ödeyen (İmza)' : 'Teslim Alan (İmza)'), '']].forEach(([t, alt], k) => {
                         const cx = X + Wd * (k ? 0.75 : 0.25);
                         ctx.beginPath(); ctx.moveTo(cx - 120, y + 30); ctx.lineTo(cx + 120, y + 30); ctx.stroke();
                         ctx.fillStyle = '#0f172a'; ctx.font = F(1, 13); ctx.textAlign = 'center'; ctx.fillText(t, cx, y + 50);
@@ -15386,6 +15761,8 @@ function editPersonelModal(prsId) {
         }
 
         function printHareketDekont(kaynakTip, refId) {
+            if (kaynakTip === 'PROJE') return projeDekontYazdir(refId);
+            if (kaynakTip === 'PERSONEL') return personelDekontYazdir(refId);
             if (kaynakTip === 'KASA') {
                 const kh = db.kasaHareketleri.find(x => x.id === refId);
                 if (!kh) return showToast('Kasa/cari hareketi bulunamadı!', true);
@@ -16039,7 +16416,7 @@ function editPersonelModal(prsId) {
                     if (v === 'X' || v === 'İ') net += 1;
                     else if (v === 'Y') net += 0.5;
                 }
-                const gUcret = p.ucretTipi === 'Günlük Yevmiye' ? Number(p.ucret) : (Number(p.ucret) / 30);
+                const gUcret = p.ucretTipi === 'Günlük Yevmiye' ? Number(p.ucret) : (Number(p.ucret) / ayGunSayisi(puantajAyStr));
                 return `<tr><td class="font-bold">${escHtml(p.adSoyad)}</td><td>${escHtml(p.gorev)}</td><td class="text-center font-bold">${net}</td><td class="text-right font-bold">${fmtMoney(net * gUcret)}</td></tr>`;
             }).join('');
             triggerPrintHtml(`AYLIK PUANTAJ ÖZETİ (${puantajAyStr})`, `<table class="erp-main"><thead><tr><th>Personel</th><th>Görev</th><th class="text-center">Net Çalışma Günü</th><th class="text-right">Hak Ediş Tutarı</th></tr></thead><tbody>${rows}</tbody></table>`);
