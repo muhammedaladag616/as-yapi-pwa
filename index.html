@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.21</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.22</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -3583,6 +3583,17 @@
 
         // Cihazda gerçek (örnek olmayan) şirket verisi yoksa (yeni kurulum / yeni cihaz) yetki şifresi henüz istenmez
 
+
+        // ---------- İade fişi proje kaydı (malzeme iadesi proje giderini düşürür) ----------
+
+        // Eski iade fişleri için eksik proje kaydını tamamlar (kimlik sabit olduğu için cihazlar arasında çift kayıt oluşmaz)
+
+
+        // ---------- Proje kaydı düzenleme ----------
+
+
+        // ---------- Kayıtlı fişe yeni kalem ekleme ----------
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4157,7 +4168,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.21';
+        const APP_VERSION = '2027.4.22';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -5415,9 +5426,10 @@
                         cariId: sh.cariId, kasaId: '', tutar, aciklama: pgAcik, kullanici: sh.kullanici || (currentUser && currentUser.username)
                     });
                 }
-            } else if (existingPg) {
+            } else if (existingPg && !sh.isIade) {
                 db.projeGiderleri = db.projeGiderleri.filter(pg => pg.stokRefId !== sh.id);
             }
+            if (sh.isIade) iadeProjePg(sh);
             if (_iadeKh) iadeKasaFarkUygula(_iadeKh, r2(tutar - _eskiTutar), sh);
             return true;
         }
@@ -8265,7 +8277,8 @@
                     <div class="form-group" style="grid-column:1 / -1;"><label>Açıklama / Plaka ${ortakAciklama || rows.length === 1 ? '' : '(kalemlerin açıklamaları farklı; boş bırakırsanız değişmez)'}</label><input type="text" id="efAciklama" class="win-input" value="${escHtml(ortakAciklama)}"></div>
                 </div>
                 <div class="table-wrap" style="margin-top:10px;"><table class="win-table"><thead><tr><th>#</th><th>Malzeme</th><th class="text-right">Miktar</th><th class="text-right">Birim Fiyat</th><th class="text-right">Tutar</th><th class="text-center" style="white-space:nowrap;">Kalem</th></tr></thead><tbody>${kalemHtml}</tbody></table></div>
-                <div style="font-size:11.5px; color:#64748b; margin-top:6px;">Fiş no, tarih, cari, proje ve açıklama değişikliği fişin tüm kalemlerine ve bağlı proje / kasa kayıtlarına uygulanır. Yanlış girilen ürünü, miktarı veya fiyatı değiştirmek için kalemin yanındaki ✏️, fazla girilen kalemi çıkarmak için 🗑️ düğmesini kullanın.</div>`,
+                <div style="margin-top:6px;"><button type="button" class="win-btn win-btn-success win-btn-sm" onclick="closeEditModal(); stokFisKalemEkleModal('${jsq(belgeNo)}', '${tip}')">➕ Fişe Yeni Kalem Ekle</button></div>
+                <div style="font-size:11.5px; color:#64748b; margin-top:6px;">Fiş no, tarih, cari, proje ve açıklama değişikliği fişin tüm kalemlerine ve bağlı proje / kasa kayıtlarına uygulanır. Yanlış girilen ürünü, miktarı veya fiyatı değiştirmek için kalemin yanındaki ✏️, fazla girilen kalemi çıkarmak için 🗑️, unutulan ürünü eklemek için ➕ düğmesini kullanın.</div>`,
                 function () {
                     const yeniNo = document.getElementById('efBelgeNo').value.replace(/\s+/g, ' ').trim();
                     const tarih = document.getElementById('efTarih').value || f.tarih;
@@ -8380,6 +8393,7 @@
         }
 
         function isProjeMalzemePg(pg) {
+            if (pg && pg.stokRefId && (pg.yon || 'GIDER') === 'GELIR') return true;
             if (pg && pg.faturaRef && (pg.yon || 'GIDER') === 'GELIR') { const fi = (db.faturalar || []).find(x => x.id === pg.faturaRef); return Boolean(fi && fi.tip === 'ALIS_IADE' && (fi.kalemler || []).some(k => k.stokId)); }
             if (!pg || (pg.yon || 'GIDER') !== 'GIDER') return false;
             if (pg.stokRefId) return true;
@@ -8969,6 +8983,132 @@
                     return Boolean(d._awaitingCloud) || (typeof isPureDemoDb === 'function' && isPureDemoDb(d));
                 });
             } catch (e) { return false; }
+        }
+
+        function iadeProjePg(sh) {
+            if (!sh || !sh.isIade) return;
+            const tutar = r2((Number(sh.miktar) || 0) * (Number(sh.birimFiyat) || 0));
+            const pg = db.projeGiderleri.find(x => x.stokRefId === sh.id);
+            const stk = db.stoklar.find(s => s.id === sh.stokId);
+            if (sh.projeId && tutar > 0 && !sh.faturaId) {
+                const alan = {
+                    stokRefId: sh.id, tarih: sh.tarih, projeId: sh.projeId, yon: 'GELIR',
+                    kategori: sh.iadeTipi === 'ALIS_IADE' ? 'Malzeme İadesi (Tedarikçiye) – Gider İndirimi' : 'Malzeme İadesi (Projeden Geri) – Gider İndirimi',
+                    cariId: sh.cariId || '', kasaId: '', tutar, aciklama: `${stk ? stk.ad : sh.stokId} (${sh.miktar} ${stk ? stk.birim : ''}) - ${sh.belgeNo} İADE`
+                };
+                if (pg) Object.assign(pg, alan);
+                else db.projeGiderleri.push(Object.assign({ id: 'PG-IADE-' + sh.id, kullanici: sh.kullanici || (currentUser && currentUser.username) || '' }, alan));
+            } else if (pg) {
+                db.projeGiderleri = db.projeGiderleri.filter(x => x.stokRefId !== sh.id);
+            }
+        }
+
+        function iadeProjePgTamamla() {
+            let degisti = false;
+            try {
+                (db.stokHareketleri || []).forEach(sh => {
+                    if (!sh.isIade || !sh.projeId || sh.faturaId) return;
+                    if (db.projeGiderleri.some(x => x.stokRefId === sh.id)) return;
+                    if (db._tomb && db._tomb['projeGiderleri:PG-IADE-' + sh.id]) return;
+                    iadeProjePg(sh); degisti = true;
+                });
+            } catch (e) {}
+            return degisti;
+        }
+
+        function editProjeGiderModal(pgId) {
+            const pg = db.projeGiderleri.find(x => x.id === pgId);
+            if (!pg) return showToast('Proje kaydı bulunamadı.', true);
+            if (devirKilitliPg(pg)) return;
+            if (pg.kasaRefId && db.kasaHareketleri.some(k => k.id === pg.kasaRefId)) return editKasaHareketModal(pg.kasaRefId);
+            if (pg.stokRefId) { const sh = db.stokHareketleri.find(x => x.id === pg.stokRefId); if (sh) return editStokFisModal(sh.belgeNo, sh.tip, sh.id); }
+            if (pg.faturaRef) return editFatura(pg.faturaRef);
+            if (!canModifyRecord(pg, pg.kasaId)) return showToast('⛔ Bu kaydı düzenleme yetkiniz yok. Yönetici ile görüşün.', true);
+            const cariItems = [{ value: '', label: '-- Cari Seçimsiz --', searchExtra: '' }, ...db.cariler.map(c => ({ value: c.id, label: `${c.id} - ${c.unvan}`, searchExtra: c.yetkili || '' }))];
+            const projeItems = db.projeler.map(p => ({ value: p.id, label: `${p.kod} - ${p.ad}`, searchExtra: p.konum || '' }));
+            openEditModal('✏️ Proje Kaydı Düzenle',
+                `<div class="form-grid">
+                    <div class="form-group"><label>Tarih</label><input type="date" id="epgTarih" class="win-input" value="${escHtml(pg.tarih)}"></div>
+                    <div class="form-group"><label>Yön</label><select id="epgYon" class="win-select"><option value="GIDER" ${(pg.yon || 'GIDER') === 'GIDER' ? 'selected' : ''}>Gider</option><option value="GELIR" ${pg.yon === 'GELIR' ? 'selected' : ''}>Gelir</option></select></div>
+                    <div class="form-group"><label>Proje / Şantiye</label>${buildSmartCombo('epgProje', projeItems, pg.projeId || '', 'Proje seçin...', '')}</div>
+                    <div class="form-group"><label>Cari / Taşeron</label>${buildSmartCombo('epgCari', cariItems, pg.cariId || '', 'Cari seçin...', '')}</div>
+                    <div class="form-group"><label>Kategori</label><input type="text" id="epgKategori" class="win-input" value="${escHtml(pg.kategori || '')}"></div>
+                    <div class="form-group"><label>Tutar (₺)</label><input type="number" step="0.01" id="epgTutar" class="win-input" value="${Number(pg.tutar) || 0}"></div>
+                    <div class="form-group" style="grid-column:1 / -1;"><label>Açıklama</label><input type="text" id="epgAciklama" class="win-input" value="${escHtml(pg.aciklama || '')}"></div>
+                </div>
+                <div style="font-size:11.5px; color:#64748b; margin-top:6px;">Kasa seçilmeden carili girilen kayıtlar carinin ekstresine de yansır.</div>`,
+                function () {
+                    const tutar = r2(document.getElementById('epgTutar').value);
+                    if (tutar <= 0) return showToast('Lütfen geçerli bir tutar giriniz!', true);
+                    const projeId = document.getElementById('epgProje').value;
+                    if (!projeId) return showToast('Lütfen proje seçiniz!', true);
+                    const cariId = document.getElementById('epgCari').value;
+                    closeEditModal();
+                    showConfirmModal('Proje Kaydı Güncelleme Onayı', 'Proje kaydındaki değişiklikler kaydedilsin mi?', function () {
+                        pg.tarih = document.getElementById('epgTarih') ? pg.tarih : pg.tarih;
+                        Object.assign(pg, {
+                            tarih: window.__epgVals.tarih, yon: window.__epgVals.yon, projeId, cariId, kategori: window.__epgVals.kategori, tutar, aciklama: window.__epgVals.aciklama
+                        });
+                        if (cariId && !pg.kasaId && !pg.kasaRefId) pg.cariyeIsle = true;
+                        if (!cariId) delete pg.cariyeIsle;
+                        addAuditLog('Proje Kaydı Güncellendi', `${pg.aciklama || pg.kategori} (${fmtMoney(tutar)})`);
+                        saveDB();
+                        showToast('✅ Proje kaydı güncellendi.');
+                        openModule(currentModule || 'proje', currentSubTab || 'ozet');
+                    });
+                });
+            // Onay penceresi açılınca form kapanacağı için değerler önceden okunur
+            const btn = document.getElementById('editModalSaveBtn');
+            const eski = btn.onclick;
+            btn.onclick = function () {
+                window.__epgVals = {
+                    tarih: document.getElementById('epgTarih').value || pg.tarih,
+                    yon: document.getElementById('epgYon').value || 'GIDER',
+                    kategori: document.getElementById('epgKategori').value.trim(),
+                    aciklama: document.getElementById('epgAciklama').value.trim()
+                };
+                return eski.call(this);
+            };
+        }
+
+        function stokFisKalemEkleModal(belgeNo, tip) {
+            const rows = db.stokHareketleri.filter(x => x.belgeNo === belgeNo && x.tip === tip);
+            if (!rows.length) return showToast('Fiş bulunamadı.', true);
+            if (devirKilitliStokFis(belgeNo, tip)) return;
+            const f = rows[0];
+            const items = stokComboItemsFor(tip === 'GIRIS' ? 'alisFiyat' : 'satisFiyat');
+            openEditModal(`➕ Fişe Kalem Ekle (${belgeNo})`,
+                `<div class="form-grid">
+                    <div class="form-group" style="grid-column:1 / -1;"><label>Malzeme / Ürün *</label>${buildSmartCombo('fkStok', items, '', 'Ürün adı yazın veya seçin...', `(function(){var s=db.stoklar.find(function(x){return x.id===document.getElementById('fkStok').value;}); if(s){var fy=document.getElementById('fkFiyat'); if(fy&&!Number(fy.value)) fy.value=(${tip === 'GIRIS' ? "s.alisFiyat" : "s.satisFiyat"})||'';}})()`)}</div>
+                    <div class="form-group"><label>Miktar *</label><input type="number" step="any" id="fkMiktar" class="win-input" value="1"></div>
+                    <div class="form-group"><label>Birim Fiyat (₺)</label><input type="number" step="0.01" id="fkFiyat" class="win-input" value=""></div>
+                </div>
+                <div style="font-size:11.5px; color:#64748b; margin-top:6px;">Yeni kalem fişin tarih, cari, proje ve açıklama bilgileriyle eklenir; stok miktarı ve bağlı proje / iade kasa kayıtları güncellenir.</div>`,
+                function () {
+                    const stokId = document.getElementById('fkStok').value;
+                    const stk = db.stoklar.find(x => x.id === stokId);
+                    if (!stk) return showToast('Lütfen listeden bir ürün seçiniz!', true);
+                    const miktar = r4(document.getElementById('fkMiktar').value);
+                    if (miktar <= 0) return showToast('Miktar 0\'dan büyük olmalıdır!', true);
+                    const birimFiyat = Number(document.getElementById('fkFiyat').value) || 0;
+                    const rec = { id: uid('SH-'), fisId: f.fisId || '', tarih: f.tarih, tip, stokId, cariId: f.cariId || '', projeId: f.projeId || '', belgeNo, miktar, birimFiyat, aciklama: f.aciklama || '', kullanici: currentUser.username };
+                    if (f.isIade) { rec.isIade = true; rec.iadeTipi = f.iadeTipi; }
+                    const kh = f.isIade ? _iadeKasaKaydi(f) : null;
+                    stk.miktar = r4((Number(stk.miktar) || 0) + (tip === 'GIRIS' ? miktar : -miktar));
+                    db.stokHareketleri.push(rec);
+                    const tutar = r2(miktar * birimFiyat);
+                    if (rec.projeId && !rec.isIade && tutar > 0) {
+                        db.projeGiderleri.push({ id: uid('PG-'), stokRefId: rec.id, tarih: rec.tarih, projeId: rec.projeId, yon: 'GIDER', kategori: tip === 'GIRIS' ? 'Şantiye Malzeme Alışı' : 'Şantiye Malzeme Sevkiyatı', cariId: rec.cariId, kasaId: '', tutar, aciklama: `${stk.ad} (${miktar} ${stk.birim || ''}) - ${belgeNo}`, kullanici: currentUser.username });
+                    }
+                    if (rec.isIade) iadeProjePg(rec);
+                    if (kh && tutar > 0) kh.tutar = r2((Number(kh.tutar) || 0) + tutar);
+                    addAuditLog('Stok Fişine Kalem Eklendi', `${belgeNo}: ${stk.ad} (${miktar})`);
+                    saveDB();
+                    closeEditModal();
+                    showToast(`✅ ${stk.ad} fişe eklendi.`);
+                    setTimeout(() => editStokFisModal(belgeNo, tip), 60);
+                });
+            const b = document.getElementById('editModalSaveBtn'); if (b) b.textContent = '➕ Kalemi Ekle';
         }
 
         // ============================================================
@@ -9859,6 +9999,7 @@
 
         window.openModule = function(mod, subTab = '') {
             try { temizleStokVarsayilanAciklama(); } catch (e) {}
+            try { if ((mod === 'proje' || mod === 'cari') && currentUser && !isAuditorReadOnly() && iadeProjePgTamamla()) saveDB({ silentLog: true }); } catch (e) {}
             const _sameView = !!currentUser && mod === currentModule && (subTab || '') === (currentSubTab || '') && !!document.querySelector('#workspace .win-window, #workspace .win-body');
             const _scrollSnap = _sameView ? captureWorkspaceScroll() : null;
             _formDirty = false;
@@ -10306,6 +10447,7 @@
                             <td class="text-right font-bold">${fmtMoney(Math.abs(m.yuruyen))} ${m.yuruyen > 0 ? '(B)' : m.yuruyen < 0 ? '(A)' : ''}</td>
                             <td class="text-center" style="white-space:nowrap;">
                                 ${m.source === 'DEVIR' ? `<button type="button" class="win-btn win-btn-sm" onclick="editCariModal('${c.id}')">✏️ Devir Düzenle</button>` : ''}
+                                ${m.source === 'PROJE' ? `<button type="button" class="win-btn win-btn-primary win-btn-sm" title="Dekont Yazdır" onclick="printHareketDekont('PROJE', '${m.refId}')">🖨️</button><button type="button" class="win-btn win-btn-sm" title="Düzenle" onclick="editProjeGiderModal('${m.refId}')">✏️</button><button type="button" class="win-btn win-btn-danger win-btn-sm" title="Sil" onclick="deleteProjeGider('${m.refId}')">🗑️</button>` : ''}
                                 ${m.source === 'KASA' ? `<button type="button" class="win-btn win-btn-primary win-btn-sm" title="Dekont / Makbuz Yazdır" onclick="printHareketDekont('KASA', '${m.refId}')">🖨️</button><button type="button" class="win-btn win-btn-sm" title="Başka Cariye Aktar / Naklet" onclick="transferHareketCariModal('KASA', '${m.refId}')">🔀</button><button type="button" class="win-btn win-btn-sm" onclick="editKasaHareketModal('${m.refId}')">✏️</button><button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteKasaHareket('${m.refId}')">🗑️</button>` : ''}
                                 ${m.source === 'FATURA' ? `<button type="button" class="win-btn win-btn-primary win-btn-sm" title="Faturayı Yazdır" onclick="printFatura('${jsq(m.refId)}')">🖨️</button><button type="button" class="win-btn win-btn-sm" onclick="editFatura('${jsq(m.refId)}')">✏️</button><button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteFatura('${jsq(m.refId)}')">🗑️</button>` : ''}
                                 ${m.source === 'STOK' ? `<button type="button" class="win-btn win-btn-primary win-btn-sm" title="Stok Hareket Dekontu Yazdır" onclick="printHareketDekont('STOK', '${m.refId}')">🖨️</button><button type="button" class="win-btn win-btn-sm" title="Başka Cariye Aktar / Naklet" onclick="transferHareketCariModal('STOK', '${m.refId}')">🔀</button><button type="button" class="win-btn win-btn-sm" onclick="editStokHareketModal('${m.refId}')">✏️</button><button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteStokHareket('${m.refId}')">🗑️</button>` : ''}
@@ -12120,6 +12262,7 @@
                 const rec = { id: shId, fisId, tarih, tip, stokId: item.stokId, cariId, projeId, belgeNo, miktar: item.miktar, birimFiyat: item.birimFiyat, aciklama, kullanici: currentUser.username };
                 if (isIade) { rec.isIade = true; rec.iadeTipi = iadeTipi; }
                 db.stokHareketleri.push(rec);
+                if (isIade && projeId) iadeProjePg(rec);
                 if (!isIade && projeId && tutar > 0) {
                     db.projeGiderleri.push({
                         id: uid('PG-'), stokRefId: shId, tarih, projeId, yon: 'GIDER',
@@ -12318,6 +12461,7 @@
                             <td class="text-right font-bold ${yon === 'GELIR' ? 'amt-pos' : 'amt-neg'}">${yon === 'GELIR' ? '+' : '-'}${fmtMoney(amt)}</td>
                             <td class="text-center" style="white-space:nowrap;">
                                 <button type="button" class="win-btn win-btn-primary win-btn-sm" title="Proje Hareket Dekontu Yazdır" onclick="printHareketDekont('PROJE', '${pg.id}')">🖨️</button>
+                                <button type="button" class="win-btn win-btn-sm" title="Düzenle" onclick="editProjeGiderModal('${pg.id}')">✏️</button>
                                 <button type="button" class="win-btn win-btn-danger win-btn-sm" onclick="deleteProjeGider('${pg.id}')">🗑️</button>
                             </td>
                         </tr>
@@ -16333,7 +16477,7 @@ function editPersonelModal(prsId) {
                 const f = pg.faturaRef ? (db.faturalar || []).find(x => x.id === pg.faturaRef) : null;
                 let tur, belgeNo = '', aciklama = '', items = [], kasaId = pg.kasaId || '';
                 if (sh) {
-                    tur = sh.tip === 'GIRIS' ? 'Malzeme Alışı (Stok Giriş)' : 'Malzeme Sevkiyatı (Stok Çıkış)';
+                    tur = sh.isIade ? (sh.iadeTipi === 'ALIS_IADE' ? 'Malzeme İadesi (Tedarikçiye)' : 'Malzeme İadesi (Projeden Geri)') : (sh.tip === 'GIRIS' ? 'Malzeme Alışı (Stok Giriş)' : 'Malzeme Sevkiyatı (Stok Çıkış)');
                     belgeNo = sh.belgeNo || ''; aciklama = sh.aciklama || ''; items = [_prjItemOfSh(sh)];
                 } else if (f) {
                     tur = typeof faturaTurLabel === 'function' ? faturaTurLabel(f.tip) : (yon === 'GELIR' ? 'Satış Faturası' : 'Alış Faturası');
@@ -16347,7 +16491,7 @@ function editPersonelModal(prsId) {
                     tur = pg.kategori || (yon === 'GELIR' ? 'Proje Geliri' : 'Proje Gideri');
                     aciklama = pg.aciklama || '';
                 }
-                const key = sh ? `S|${pg.projeId}|${pg.tarih}|${belgeNo}|${sh.tip}|${pg.cariId || ''}` : '';
+                const key = sh ? `S|${pg.projeId}|${pg.tarih}|${belgeNo}|${sh.tip}|${pg.cariId || ''}|${sh.isIade ? 1 : 0}` : '';
                 if (key && gMap.has(key)) {
                     const g = gMap.get(key);
                     g.gider += yon === 'GIDER' ? tutar : 0; g.gelir += yon === 'GELIR' ? tutar : 0; g.items.push(...items);
