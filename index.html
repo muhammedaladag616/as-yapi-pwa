@@ -1805,7 +1805,7 @@
                     <button type="button" class="win-btn win-btn-primary" style="width:100%; justify-content:center; padding:8px;" onclick="attemptLogin()">🔓 Sisteme Giriş Yap</button>
                     <div style="margin-top:8px; font-size:10.5px; color:#64748b; text-align:center;">
                         <a href="#" style="color:#2563eb; font-weight:700; font-size:11.5px;" onclick="event.preventDefault(); openForgotPassword()">🔑 Şifremi Unuttum</a><br>
-                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.24</span>
+                        🔒 Şifreler cihazda ve bulutta şifrelenmiş (PBKDF2) olarak saklanır. 5 hatalı denemede giriş geçici olarak kilitlenir.<br><span style="opacity:.6;">Sürüm 2027.4.25</span>
                     </div>
                 </div>
                 <div id="loginCloudCompanyWrap" style="display:none; border-top:1px solid #cbd5e1; padding-top:10px; margin-top:4px;">
@@ -3607,6 +3607,41 @@
 
         // Cari ekstresinde çek / senet kaydında evrakın güncel durumu görünür (Portföyde / Karşılıksız Çıktı / Tahsil Edildi)
 
+
+        // ---------- iPhone / iPad: ekran döndürüldükten sonra dokunmaların çalışmaması (WebKit hatası) ----------
+        (function () {
+            try {
+                const dokunmatik = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+                if (!dokunmatik) return;
+                let t = null;
+                const duzelt = () => {
+                    try {
+                        const ae = document.activeElement;
+                        if (ae && ae !== document.body && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) ae.blur();
+                        // Görünüm ölçeğini sıfırla (iOS döndürmede yakınlaştırmayı bozuk bırakabiliyor)
+                        const vp = document.querySelector('meta[name="viewport"]');
+                        if (vp) { const c = vp.getAttribute('content'); vp.setAttribute('content', c + ', '); vp.setAttribute('content', c); }
+                        // Dokunma bölgelerinin yeniden hesaplanması için sayfayı yeniden yerleştir
+                        const b = document.body;
+                        const y = window.scrollY, x = window.scrollX;
+                        b.style.webkitTransform = 'translateZ(0)';
+                        void b.offsetHeight;
+                        requestAnimationFrame(() => { b.style.webkitTransform = ''; void b.offsetHeight; window.scrollTo(x, y); });
+                        // Açık kalmış boş / görünmez bir katman dokunmaları engellemesin
+                        document.querySelectorAll('.combo-list.open').forEach(el => el.classList.remove('open'));
+                    } catch (e) {}
+                };
+                const yon = () => (window.innerWidth > window.innerHeight ? 'yatay' : 'dikey');
+                let sonYon = yon();
+                // Yalnızca ekran yönü gerçekten değişince çalışır (klavye açılması gibi boyut değişikliklerinde çalışmaz)
+                const planla = () => { clearTimeout(t); t = setTimeout(() => { const y = yon(); if (y === sonYon) return; sonYon = y; duzelt(); }, 350); };
+                window.addEventListener('orientationchange', planla);
+                if (window.screen && screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', planla);
+                if (window.visualViewport) window.visualViewport.addEventListener('resize', planla);
+                else window.addEventListener('resize', planla);
+            } catch (e) {}
+        })();
+
         // Şu an bellekte açık olan şirket listeden asla otomatik çıkarılmaz (açık veri yanlış şirkete yazılmasın)
 
 
@@ -4181,7 +4216,7 @@
         // ============================================================
         // 2B. GÜVENLİK, KİMLİK ÜRETİMİ VE ORTAK YARDIMCILAR (v2027 GÜNCELLEMESİ)
         // ============================================================
-        const APP_VERSION = '2027.4.24';
+        const APP_VERSION = '2027.4.25';
         const LOG_LIMIT = 1500;
         const PBKDF2_ITER = 120000;
 
@@ -12661,12 +12696,6 @@
                         <div class="panel-title">
                             <span>📦 PROJE / ŞANTİYE GELEN VE GİDEN MALZEME EKSTRESİ (${shList.length} Hareket)</span>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                <select class="win-select" style="width:auto;" title="Yön" onchange="window._prjMalzYon=this.value; openModule('proje','malzeme')">
-                                    <option value="ALL" ${(window._prjMalzYon || 'ALL') === 'ALL' ? 'selected' : ''}>Tüm Yönler</option>
-                                    <option value="GIRIS" ${window._prjMalzYon === 'GIRIS' ? 'selected' : ''}>🟢 Alış / Gelen Malzeme</option>
-                                    <option value="CIKIS" ${window._prjMalzYon === 'CIKIS' ? 'selected' : ''}>🔴 Sevk / Giden Malzeme</option>
-                                    <option value="IADE" ${window._prjMalzYon === 'IADE' ? 'selected' : ''}>↩️ İadeler</option>
-                                </select>
                                 <button type="button" class="win-btn win-btn-primary win-btn-sm" onclick="printProjeMalzemeEkstre(false)">🖨️ Malzeme Ekstresini Yazdır / PDF</button>
                                 <button type="button" class="win-btn win-btn-amber win-btn-sm" onclick="printProjeMalzemeEkstre(true)">📄 Detaylı Malzeme Ekstresi PDF</button>
                                 <button type="button" class="win-btn win-btn-success win-btn-sm" onclick="exportProjeMalzemeExcel()">📊 Malzeme Excel (.xlsx)</button>
@@ -12675,6 +12704,14 @@
                         <div class="form-grid" style="margin-bottom:8px;">
                             <div class="form-group"><label>Proje / Şantiye Filtresi</label>${buildSmartCombo('cmbPrjMalFilter', projeComboItems, selectedProjeFilterId, 'Proje adı veya kodu...', "selectedProjeFilterId=value; openModule('proje','malzeme');")}</div>
                             <div class="form-group"><label>Cari Filtresi</label>${buildSmartCombo('cmbPrjMalCariFilter', cariComboItems, selectedProjeCariFilter, 'Cari adı yazın veya seçin...', "selectedProjeCariFilter=value; openModule('proje','malzeme');")}</div>
+                            <div class="form-group"><label>Malzeme Yönü</label>
+                                <select class="win-select" onchange="window._prjMalzYon=this.value; openModule('proje','malzeme')">
+                                    <option value="ALL" ${(window._prjMalzYon || 'ALL') === 'ALL' ? 'selected' : ''}>Tümü (Giriş + Çıkış + İade)</option>
+                                    <option value="GIRIS" ${window._prjMalzYon === 'GIRIS' ? 'selected' : ''}>🟢 Alış / Gelen Malzeme</option>
+                                    <option value="CIKIS" ${window._prjMalzYon === 'CIKIS' ? 'selected' : ''}>🔴 Sevk / Giden Malzeme</option>
+                                    <option value="IADE" ${window._prjMalzYon === 'IADE' ? 'selected' : ''}>↩️ İadeler</option>
+                                </select>
+                            </div>
                             <div class="form-group"><label>🔍 Malzeme / İrsaliye / Cari Ara</label><input type="text" class="win-input" value="${escHtml(fPo.q)}" placeholder="Ara..." oninput="window._filters.projeOzet.q=this.value; liveSearchUpdate(()=>openModule('proje','malzeme'))"></div>
                         </div>
                         <div class="summary-cards" style="margin-bottom:8px;">
