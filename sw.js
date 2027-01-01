@@ -1,6 +1,6 @@
 // AS YAPI MARKET - Çevrimdışı çalışma için service worker
 // Güncelleme yaptığınızda aşağıdaki sürüm numarasını artırın.
-const CACHE_NAME = 'as-yapi-pwa-2027-11-0';
+const CACHE_NAME = 'as-yapi-pwa-2027-12-0';
 const CORE = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-180.png'];
 const NET_TIMEOUT_MS = 3500;
 self.addEventListener('install', (event) => {
